@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { getConfigDir } from '../config/paths.js';
+import { redact } from './skeleton.js';
 
 /**
  * Reads the AI host's own session transcripts (`~/.claude/projects/**\/*.jsonl`)
@@ -62,7 +63,9 @@ interface IndexCache {
   entries: Record<string, CacheEntry>;
 }
 
-const CACHE_VERSION = 1;
+// 2: titles and branches are redacted at scan time. A v1 cache holds them
+// raw, so it is discarded and every session is re-scanned once.
+const CACHE_VERSION = 2;
 
 /**
  * Where the host keeps transcripts. Overridable so tests (and anyone whose
@@ -153,7 +156,8 @@ async function scanSession(file: string, sizeBytes: number): Promise<SessionMeta
         const rec = safeParse(line);
         const content = (rec?.message as { content?: unknown } | undefined)?.content;
         if (typeof content === 'string' && content.trim()) {
-          firstPrompt = content.trim().replace(/\s+/g, ' ').slice(0, 120);
+          // Redact before the cut, which could split a secret.
+          firstPrompt = redact(content).trim().replace(/\s+/g, ' ').slice(0, 120);
         }
       }
     }
@@ -172,8 +176,10 @@ async function scanSession(file: string, sizeBytes: number): Promise<SessionMeta
     file,
     project: projectPath ? toLabel(projectPath) : labelFromDirName(path.basename(path.dirname(file))),
     projectPath,
-    title: title || firstPrompt || '(untitled session)',
-    gitBranch,
+    // The title and branch reach list_sessions, the digest's `##` heading and
+    // the mailed report, so they get the same scrub as the transcript.
+    title: redact(title) || firstPrompt || '(untitled session)',
+    gitBranch: redact(gitBranch),
     startedAt,
     endedAt: endedAt || startedAt,
     messages,

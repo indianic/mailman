@@ -55,6 +55,18 @@ const DEFAULTS = {
   maxTurns: 80,
 };
 
+// redact() runs on whole prompts, before any cap, so every rule has to stay
+// linear on long hostile input: repeats are bounded, and a rule whose run
+// can start at every character is anchored with a lookbehind.
+
+// A secret value after `=` or `:`: a whole quoted string (a passphrase can
+// hold spaces), else a run up to whitespace or punctuation. The lookaheads
+// stop it re-redacting a placeholder, or the "Bearer"/"Basic" word, that a
+// rule above already handled.
+const NOT_DONE = String.raw`(?!["']?\[redacted)(?!["']?(?:Bearer|Basic)\b)`;
+const VALUE = (minUnquoted: number): string =>
+  String.raw`("[^"\n]{0,1024}"|'[^'\n]{0,1024}'|[^\s"',;}]{${minUnquoted},})`;
+
 /**
  * Shapes that are secrets regardless of surrounding context. Ordered
  * longest/most-specific first so a private key block isn't first mangled by
@@ -65,29 +77,70 @@ const DEFAULTS = {
  * anything is sent.
  */
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[redacted:private-key]'],
-  [/\bey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[redacted:jwt]'],
+  // A key with no END line — cut off by the host, or pasted in part — takes
+  // the second branch: nothing after the BEGIN line can be told apart from
+  // key material, so it all goes.
+  [
+    /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]{0,40}PRIVATE KEY-----|[\s\S]*)/g,
+    '[redacted:private-key]',
+  ],
+  [/(?<![A-Za-z0-9_-])ey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[redacted:jwt]'],
   [/\bsk-[A-Za-z0-9_-]{16,}/g, '[redacted:api-key]'],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, '[redacted:github-token]'],
   [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, '[redacted:github-token]'],
   [/\bxox[baprs]-[A-Za-z0-9-]{10,}/g, '[redacted:slack-token]'],
   [/\bAKIA[0-9A-Z]{16}\b/g, '[redacted:aws-key]'],
   [/\bAIza[0-9A-Za-z_-]{30,}\b/g, '[redacted:google-key]'],
+  [/\bGOCSPX-[A-Za-z0-9_-]{10,}/g, '[redacted:google-secret]'],
+  [/\bya29\.[A-Za-z0-9_-]{20,}/g, '[redacted:google-token]'],
+  [/\b1\/\/[A-Za-z0-9_-]{20,}/g, '[redacted:google-token]'],
   [/\bnpm_[A-Za-z0-9]{30,}\b/g, '[redacted:npm-token]'],
-  // `Bearer xyz` — must run before the assignment rule below, which would
-  // otherwise consume the word "Bearer" as the value and leave the real
-  // token sitting in the clear right after it.
+  // `Bearer xyz` / `Basic dXNlcjpwYXNz` — must run before the assignment
+  // rules below, which would otherwise consume the word "Bearer" as the value
+  // and leave the real token sitting in the clear right after it. Basic needs
+  // a digit, `+`, `/` or `=` so "Basic authentication" survives, unless it
+  // follows an Authorization header.
   [/\bBearer\s+([A-Za-z0-9._~+/=-]{12,})/gi, 'Bearer [redacted]'],
-  // Assignment form: `PASSWORD=hunter2`, `"api_key": "abc…"`.
+  [/\b(authorization["']?\s*[:=]\s*["']?)Basic\s+[A-Za-z0-9+/]{4,}={0,2}/gi, '$1Basic [redacted]'],
+  [/\b[Bb]asic\s+(?=[A-Za-z0-9+/]*[0-9+/=])[A-Za-z0-9+/]{8,}={0,2}/g, 'Basic [redacted]'],
+  // `postgres://user:pw@host` — the password goes, the user and host stay.
+  [/\b([a-z][a-z0-9+.-]{0,31}:\/\/)([^\s:@/]{1,256}):(?!\[redacted)([^\s@/]{1,256})@/gi, '$1$2:[redacted]@'],
+  // `git@github.com:org/repo` is an SSH remote and `icon@2x.png` a file, not
+  // people: skip `git@` and domains that start with a digit.
+  [
+    /(?<![A-Za-z0-9._%+-])(?!git@)[A-Za-z0-9._%+-]{1,64}@[A-Za-z][A-Za-z0-9-]{0,62}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}\b/g,
+    '[redacted:email]',
+  ],
+  // A Google app password: 16 lowercase letters, usually in groups of four.
+  // Only right after the word "password" — four 4-letter words are ordinary
+  // English ("that will make this work").
+  [
+    /\b((?:[Aa]pp[\s_-]?)?[Pp]ass(?:word|code)s?|[Pp]wd)\b(\s{0,3}(?:is\s{1,3})?[:=]?\s{0,3}["']?)[a-z]{4}([ -]?)[a-z]{4}\3[a-z]{4}\3[a-z]{4}\b/g,
+    '$1$2[redacted:app-password]',
+  ],
+  // Env style: `DB_PASSWORD=…`, `GITHUB_TOKEN=…`, `MAILMAN_PASS=…`. Upper case
+  // only, which is what keeps it clear of prose ("tests pass: 467/468").
+  [
+    new RegExp(
+      String.raw`\b(?=[A-Z0-9_]{0,80}?(?:PASS|PWD|SECRET|TOKEN|KEY|CREDENTIAL))([A-Z0-9_]{1,80})(\s*[:=]\s*)${NOT_DONE}${VALUE(3)}`,
+      'g',
+    ),
+    '$1$2[redacted]',
+  ],
+  // Assignment form: `password=hunter2`, `db_password: …`, `"api_key": "abc…"`.
   //
   // An explicit `=` or `:` is required. An earlier version accepted bare
   // whitespace, which redacted ordinary English the moment a prompt used one
   // of these words as a noun — "fix the release script token handling"
   // became "…token [redacted]". Session prompts talk about tokens and
   // passwords constantly, so the looser rule destroyed real content.
-  // The lookaheads stop it re-redacting a placeholder a rule above produced.
+  // The name may carry a prefix (`db_`, `x-`); `\b` alone never matched
+  // between `_` and a letter.
   [
-    /\b(password|passwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret|authorization)(["']?\s*[:=]\s*["']?)(?!\[redacted)(?!Bearer\b)([^\s"',;}]{6,})/gi,
+    new RegExp(
+      String.raw`\b((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|secret[_-]?key|private[_-]?key|client[_-]?secret|authorization|(?:access|refresh|id|auth)[_-]?token))(["']?\s*[:=]\s*)${NOT_DONE}${VALUE(6)}`,
+      'gi',
+    ),
     '$1$2[redacted]',
   ],
 ];
@@ -111,7 +164,7 @@ function squash(text: string, max: number): string {
 }
 
 /** The one argument that says what a tool call was aimed at. */
-function toolTarget(name: string, input: Record<string, unknown>): string {
+function toolTarget(name: string, input: Record<string, unknown>, scrub: (t: string) => string): string {
   const first = (...keys: string[]): string => {
     for (const k of keys) {
       const v = input[k];
@@ -120,7 +173,7 @@ function toolTarget(name: string, input: Record<string, unknown>): string {
     return '';
   };
   const target = first('file_path', 'path', 'notebook_path', 'command', 'pattern', 'query', 'url', 'prompt');
-  return target ? squash(target, 120) : '';
+  return target ? squash(scrub(target), 120) : '';
 }
 
 const COMMIT_SUBJECT_RE = /git\s+commit\b[\s\S]*?-m\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/;
@@ -152,6 +205,9 @@ export async function extractSkeleton(meta: SessionMeta, options: SkeletonOption
   const toolCounts: Record<string, number> = {};
   let userPrompts = 0;
   let truncated = false;
+  // Redact BEFORE any cap cuts the text: a cut can split a secret (a key
+  // block losing its END line, a token losing its tail) so no rule matches.
+  const scrub = (t: string): string => (options.raw ? t : redact(t));
 
   const stream = fs.createReadStream(meta.file, { encoding: 'utf8' });
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
@@ -180,7 +236,7 @@ export async function extractSkeleton(meta: SessionMeta, options: SkeletonOption
         // A string content is a real prompt; an array is a tool_result
         // envelope, which is exactly what this pass exists to drop.
         if (typeof content !== 'string') continue;
-        const text = squash(content, maxPromptChars);
+        const text = squash(scrub(content), maxPromptChars);
         if (!text) continue;
         userPrompts++;
         turns.push({ role: 'user', text });
@@ -207,11 +263,11 @@ export async function extractSkeleton(meta: SessionMeta, options: SkeletonOption
             const subject = commitSubject(input.command);
             if (subject) commits.push(subject);
           }
-          const target = toolTarget(name, input);
+          const target = toolTarget(name, input, scrub);
           tools.push(target ? `${name} ${target}` : name);
         }
       }
-      const text = squash(texts.join(' '), maxReplyChars);
+      const text = squash(scrub(texts.join(' ')), maxReplyChars);
       if (!text && tools.length === 0) continue;
       turns.push({ role: 'assistant', text, ...(tools.length ? { tools } : {}) });
     }
@@ -229,15 +285,9 @@ export async function extractSkeleton(meta: SessionMeta, options: SkeletonOption
     kept = [...turns.slice(0, head), ...turns.slice(turns.length - (maxTurns - head))];
   }
 
-  const scrub = (t: string): string => (options.raw ? t : redact(t));
-
   return {
     meta,
-    turns: kept.map((t) => ({
-      ...t,
-      text: scrub(t.text),
-      ...(t.tools ? { tools: t.tools.map(scrub) } : {}),
-    })),
+    turns: kept,
     filesTouched: [...filesTouched].map((f) => scrub(shortenPath(f, meta.projectPath))).sort(),
     commits: commits.map(scrub),
     toolCounts,

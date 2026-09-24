@@ -70,7 +70,8 @@ async function handler(rawArgs: Record<string, unknown>) {
       ...(input.includeTurns === false ? {} : { turns: s.turns }),
     })),
     digest: renderDigest(skeletons),
-    redaction: 'Tool results are dropped entirely; known secret shapes (keys, tokens, JWTs, assignments) are redacted; home paths shortened to ~.',
+    redaction:
+      'Tool results are dropped entirely; known secret shapes (keys, tokens, JWTs, assignments, URL credentials, email addresses) are redacted in turns, titles and branches; home paths shortened to ~.',
     next_steps: [
       'Write the summary yourself from these skeletons — this tool never summarizes.',
       'For several sessions, group by project and synthesize across them rather than concatenating per-session blurbs.',

@@ -61,6 +61,20 @@ All notable changes to this project will be documented in this file.
   and expand it again at send time, so the pattern could match files nobody
   reviewed. They now store the resolved real paths. Entries queued by 1.8.0
   still work, and the confinement check runs on them at send time.
+- **Session reports redact far more secret forms, and redact before cutting**
+  (T-008 #2). `read_session_digest`, `list_sessions` and `mailman session`
+  let `DB_PASSWORD=`, `GITHUB_TOKEN=`, `MAILMAN_PASS=` and other env-style
+  names through (`\b` never matched after `_`), as well as quoted
+  passphrases, `Authorization: Basic`, `scheme://user:pw@host`, Google
+  `GOCSPX-`, `ya29.` and `1//` tokens, a Gmail app password after the word
+  "password", and email addresses. All are now redacted. Text is redacted
+  before the prompt, reply and tool-target caps cut it, so a private key
+  losing its END line or a token losing its tail no longer slips through; a
+  `BEGIN … PRIVATE KEY` with no END is redacted to the end of the text. The
+  session title (the host's, or the first prompt) and the git branch are
+  scrubbed too. The session index cache moves to version 2, so titles cached
+  raw by 1.8.0 are re-scanned once. Every rule is bounded to stay linear on
+  long input; the old JWT rule took 9 s on a 100 KB hostile string.
 
 ### Fixed
 
