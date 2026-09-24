@@ -10,7 +10,10 @@ import {
   cronLineHasDbus,
   tickerEnv,
 } from '../src/scheduler/ticker-install.js';
-import { getPackageName } from '../src/version.js';
+import { getPackageName, getPackageVersion } from '../src/version.js';
+
+// The ticker runs the installed version, pinned (T-008 #6).
+const SPEC = `${getPackageName()}@${getPackageVersion()}`;
 
 test('buildLaunchdPlist embeds the send-scheduled --due command and a poll interval', () => {
   const plist = buildLaunchdPlist(120);
@@ -29,8 +32,8 @@ test('buildLaunchdPlist bakes the node bin dir into PATH — launchd default PAT
 });
 
 test('buildCronLine sets PATH inline so cron (default /usr/bin:/bin) finds npx', () => {
-  assert.ok(/PATH=\/opt\/fake\/node\/bin:\S* npx -y /.test(buildCronLine(3, '/opt/fake/node/bin')));
-  assert.ok(buildCronLine(3, '/opt/fake/node/bin').includes(`npx -y ${getPackageName()}`));
+  assert.ok(/PATH='\/opt\/fake\/node\/bin:[^']*'.* npx -y /.test(buildCronLine(3, '/opt/fake/node/bin')));
+  assert.ok(buildCronLine(3, '/opt/fake/node/bin').includes(`npx -y ${SPEC}`));
 });
 
 test('isCronInstalled detects the mailman marker line', () => {
@@ -39,7 +42,7 @@ test('isCronInstalled detects the mailman marker line', () => {
 });
 
 test('buildCronLine npx-resolves the scoped package, not the bare binary name', () => {
-  assert.ok(buildCronLine().includes(`npx -y ${getPackageName()} send-scheduled --due`));
+  assert.ok(buildCronLine().includes(`npx -y ${SPEC} send-scheduled --due`));
 });
 
 test('upsertCronLine appends the ticker line without touching unrelated entries', () => {
@@ -80,7 +83,7 @@ test('buildCronLine with no captured environment is unchanged from before', () =
   // A desktop-less box may legitimately have none of these set; the line must not
   // grow a stray empty assignment that cron would reject.
   const line = buildCronLine(3, '/opt/fake/node/bin', {});
-  assert.ok(/PATH=\/opt\/fake\/node\/bin:\S* npx -y /.test(line), line);
+  assert.ok(/PATH='\/opt\/fake\/node\/bin:[^']*' npx -y /.test(line), line);
 });
 
 test('cronEnvPrefix escapes the two characters that would break a crontab', () => {
@@ -138,6 +141,6 @@ test('buildLaunchdPlist carries the same environment, XML-escaped', () => {
 test('buildSchtasksCreateArgs includes the task name and due command', () => {
   const args = buildSchtasksCreateArgs(4);
   assert.ok(args.includes('mcp-mailman-ticker'));
-  assert.ok(args.includes(`npx -y ${getPackageName()} send-scheduled --due`));
+  assert.ok(args.includes(`npx -y ${SPEC} send-scheduled --due`));
   assert.ok(args.includes('4'));
 });

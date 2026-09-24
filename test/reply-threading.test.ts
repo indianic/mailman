@@ -6,6 +6,7 @@ import { getDraft } from '../src/drafts.js';
 import { listScheduled, decryptContent } from '../src/scheduler/store.js';
 import { configureAccount } from '../src/accounts.js';
 import { withIsolatedConfig } from './support/isolate.js';
+import { withStubbedTicker } from './support/stub-ticker.js';
 
 /**
  * End-to-end threading through the tool surface: draft_email must carry
@@ -22,7 +23,8 @@ const PARENT = '<CAF=abc123@mail.gmail.com>';
 const parse = (res: { content: Array<{ text: string }> }) => JSON.parse(res.content[0].text);
 
 async function withAccount(fn: () => Promise<void>): Promise<void> {
-  await withIsolatedConfig(async () => {
+  // schedule_send installs the OS ticker: never against the real HOME and PATH.
+  await withStubbedTicker(() => withIsolatedConfig(async () => {
     await configureAccount({
       alias: 'w',
       email: 'me@example.com',
@@ -30,7 +32,7 @@ async function withAccount(fn: () => Promise<void>): Promise<void> {
       credentials: { user: 'me@example.com', pass: 'aaaa bbbb cccc dddd' },
     });
     await fn();
-  });
+  }));
 }
 
 test('draft_email carries inReplyTo into the draft', async () => {

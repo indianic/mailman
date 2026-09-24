@@ -4,6 +4,7 @@ import { intro, outro } from '@clack/prompts';
 import { section, detail, fail } from './tree.js';
 import { getPackageName, getPackageVersion } from '../version.js';
 import { detectPackageManager, installGlobalCommand } from './pkg-manager.js';
+import { repinTicker } from '../scheduler/ticker-install.js';
 
 const execFileAsync = promisify(execFile);
 const PKG = getPackageName();
@@ -49,6 +50,15 @@ export async function runUpdate(_args: string[]): Promise<void> {
     outro(`Update failed — try manually: ${cmd} ${args.join(' ')}`);
     process.exitCode = 1;
     return;
+  }
+
+  // The scheduled-send ticker is pinned to one version (T-008 #6), so it keeps
+  // running the old one until it is re-pinned. A failure here is only a warning:
+  // the old version still sends, and the next schedule_send re-pins it too.
+  try {
+    if ((await repinTicker(latest)).installed) detail(`ticker      now runs ${PKG}@${latest}`);
+  } catch (err) {
+    fail(`The scheduled-send ticker still runs ${current}: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   outro(`Updated ${current} → ${latest}. Restart any running AI tools so their MCP server picks it up.`);

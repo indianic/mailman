@@ -302,8 +302,14 @@ export function tickerConcern(input: {
 }
 
 async function checkTicker(backend: string): Promise<CheckResult & { failure?: 'ticker-dbus' }> {
-  const status = await getTickerStatus();
   const name = 'Scheduled-send ticker';
+  let status: Awaited<ReturnType<typeof getTickerStatus>>;
+  try {
+    status = await getTickerStatus();
+  } catch (err) {
+    // A failing `crontab -l` now throws rather than reading as "no crontab".
+    return { name, ok: false, detail: err instanceof Error ? err.message : String(err) };
+  }
 
   // Not installed isn't a failure on its own — it just means no
   // schedule_send call has happened yet on this machine.
