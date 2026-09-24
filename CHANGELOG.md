@@ -33,9 +33,34 @@ All notable changes to this project will be documented in this file.
   scrubbed too. The session index cache moves to version 2, so titles cached
   raw by 1.8.0 are re-scanned once. Every rule is bounded to stay linear on
   long input; the old JWT rule took 9 s on a 100 KB hostile string.
+- **A failed `crontab -l` no longer wipes the crontab** (T-008 #4). Any
+  error from `crontab -l` used to read as "no crontab", and the next
+  `schedule_send` replaced the user's whole crontab with mailman's one line.
+  Only "no crontab for <user>" counts as empty now; any other failure stops
+  with a message and writes nothing. Before rewriting, mailman saves the old
+  crontab to `crontab.bak` (0600) in its config dir.
+- **The scheduled-send ticker runs the installed version, not the latest
+  publish** (T-008 #6). The cron line, launchd plist and Windows task used to
+  run `npx -y @integratex/mailman`, which means whatever the registry serves,
+  every three minutes with no user action. They now run
+  `@integratex/mailman@<installed version>`. `mailman update` re-pins an
+  installed ticker, and the next `schedule_send` re-pins one left by 1.8.0.
+- **The cron line quotes PATH and refuses control characters** (T-008 #12).
+  An unquoted PATH ran `$(…)` or broke on a space under cron's `/bin/sh`, and
+  a newline in `MCP_MAILMAN_CONFIG_DIR` or the D-Bus address added a second
+  crontab entry. PATH is now quoted and `%`-escaped like the other values, and
+  a newline, carriage return, NUL or other control character is refused.
+- **The launchd plist escapes PATH and the log path** (T-008 #20). A node dir
+  or HOME containing `&` or `<` gave a plist launchd refused, so the ticker
+  never ran.
 
 ### Fixed
 
+- **launchd picks up a changed ticker plist** (T-008 #24). An installed plist
+  was never rewritten, so a new environment or pin never applied. When the
+  content differs, mailman now rewrites it and reloads it (`launchctl unload`,
+  then `load -w`). The plist is written by temp file and rename, so a symlink
+  at its path is replaced, not written through.
 - **`~/` in an attachment path expands to the home directory.** It used to be
   taken literally and fail with `ATTACHMENT_NOT_FOUND`.
 
