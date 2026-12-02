@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-02
+
 ### Changed
 
 - **`autoSend` is on by default, and drafts last a day for everyone.** Asking
