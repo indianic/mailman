@@ -44,6 +44,11 @@ export function getKeystorePath(): string {
   return path.join(getConfigDir(), 'keystore.json');
 }
 
+/** Drafts awaiting confirm_send — see drafts.ts. Content encrypted, like scheduled.json. */
+export function getDraftsPath(): string {
+  return path.join(getConfigDir(), 'drafts.json');
+}
+
 export function getScheduledPath(): string {
   return path.join(getConfigDir(), 'scheduled.json');
 }

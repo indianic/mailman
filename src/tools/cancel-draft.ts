@@ -12,7 +12,7 @@ async function handler(rawArgs: Record<string, unknown>) {
     return toolError('INVALID_INPUT', parsed.error.message);
   }
 
-  const draft = cancelDraft(parsed.data.draftId);
+  const draft = await cancelDraft(parsed.data.draftId);
   if (!draft) {
     return toolError(
       ErrorCodes.DRAFT_NOT_FOUND,

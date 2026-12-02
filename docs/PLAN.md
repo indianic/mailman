@@ -238,9 +238,13 @@ Windows: %APPDATA%\mcp-mailman\
 - Secrets (app passwords, OAuth client secret + refresh token) are encrypted
   at rest, never stored as plaintext JSON — key management is machine-bound;
   see Security model below.
-- Drafts (see below) are **in-memory only**, never written to disk — a
-  process restart invalidates any pending draft, which is fine since they're
-  short-lived.
+- Drafts (see below) are written to `drafts.json`, with their content
+  encrypted under the master key like `scheduled.json`. They outlive the MCP
+  server process and default to a one-day TTL, so a confirmation given hours
+  later, or from another session, still finds the draft. (Before 1.9 they were
+  in-memory only, with a 10-minute TTL. A user who asked for an email and moved
+  on lost it.) Without a readable master key, a draft falls back to the old
+  in-memory behaviour for that process.
 
 ## Security model — machine-bound credentials + activity audit
 
@@ -631,9 +635,13 @@ leaves the existing default untouched unless `configure_account` is called
 with `setDefault: true`.
 
 `alwaysConfirm` defaults to `true` and is the intended default long-term —
-mail is a one-way, externally-visible action, so skipping confirmation isn't
-planned even for "trusted" low-risk cases unless a future request explicitly
-asks for an opt-out.
+mail is a one-way, externally-visible action.
+
+`autoSend` (default `false`) is the explicit opt-out that was asked for. With
+it on, `draft_email` sends immediately: the request itself is the approval.
+It still holds the draft for review when the preview has warnings, or when the
+call passes `holdForReview: true`. It never applies to campaigns. A held draft
+goes through `confirm_send` and `alwaysConfirm` as usual.
 
 ## Recipient suggestions — sourced per auth method
 

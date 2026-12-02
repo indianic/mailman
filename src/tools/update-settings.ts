@@ -9,6 +9,7 @@ const InputSchema = z.object({
   defaultAccount: z.string().nullable().optional(),
   draftTtlMinutes: z.number().int().positive().optional(),
   alwaysConfirm: z.boolean().optional(),
+  autoSend: z.boolean().optional(),
   defaultBodyType: z.enum(['text', 'html']).optional(),
   emailTheme: z.enum(['plain', 'polished']).optional(),
   desktopNotifications: z.boolean().optional(),
@@ -34,6 +35,7 @@ async function handler(rawArgs: Record<string, unknown>) {
     ...(input.defaultAccount !== undefined ? { defaultAccount: input.defaultAccount } : {}),
     ...(input.draftTtlMinutes !== undefined ? { draftTtlMinutes: input.draftTtlMinutes } : {}),
     ...(input.alwaysConfirm !== undefined ? { alwaysConfirm: input.alwaysConfirm } : {}),
+    ...(input.autoSend !== undefined ? { autoSend: input.autoSend } : {}),
     ...(input.defaultBodyType !== undefined ? { defaultBodyType: input.defaultBodyType } : {}),
     ...(input.emailTheme !== undefined ? { emailTheme: input.emailTheme } : {}),
     ...(input.desktopNotifications !== undefined ? { desktopNotifications: input.desktopNotifications } : {}),
@@ -44,6 +46,7 @@ async function handler(rawArgs: Record<string, unknown>) {
     defaultAccount: settings.defaultAccount,
     draftTtlMinutes: settings.draftTtlMinutes,
     alwaysConfirm: settings.alwaysConfirm,
+    autoSend: settings.autoSend,
     defaultBodyType: settings.defaultBodyType,
     emailTheme: settings.emailTheme,
     desktopNotifications: settings.desktopNotifications,
@@ -55,13 +58,18 @@ export const updateSettingsTool: Tool = {
   definition: {
     name: 'update_settings',
     description:
-      'Update one or more global settings — default account, draft TTL, the confirm-before-send gate, default body type, HTML theme, desktop notifications. Only the fields you pass change; returns the full updated settings.',
+      'Update one or more global settings — default account, draft TTL, the confirm-before-send gate, autoSend, default body type, HTML theme, desktop notifications. Only the fields you pass change; returns the full updated settings.',
     inputSchema: {
       type: 'object',
       properties: {
         defaultAccount: { type: ['string', 'null'], description: 'Alias used when draft_email gets no explicit account. null clears it.' },
-        draftTtlMinutes: { type: 'number', description: 'How long a draft stays confirmable before it expires' },
+        draftTtlMinutes: { type: 'number', description: 'How long a draft stays confirmable before it expires (default 1440 = 1 day)' },
         alwaysConfirm: { type: 'boolean', description: "Require confirm_send's `confirm` flag on every send (default true)" },
+        autoSend: {
+          type: 'boolean',
+          description:
+            'draft_email sends immediately instead of waiting for confirmation (default false). Drafts with warnings, or drafted with holdForReview, still wait. Never applies to campaigns. Change only when the user explicitly asks.',
+        },
         defaultBodyType: { type: 'string', enum: ['text', 'html'], description: "What draft_email falls back to when a call omits bodyType" },
         emailTheme: { type: 'string', enum: ['plain', 'polished'], description: 'polished = branded MailMan shell + IndiaNIC footer on HTML emails' },
         desktopNotifications: { type: 'boolean', description: 'Fire a native OS notification after each successful send (default true)' },

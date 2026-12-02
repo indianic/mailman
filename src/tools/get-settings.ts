@@ -8,6 +8,7 @@ async function handler() {
     defaultAccount: settings.defaultAccount,
     draftTtlMinutes: settings.draftTtlMinutes,
     alwaysConfirm: settings.alwaysConfirm,
+    autoSend: settings.autoSend,
     defaultBodyType: settings.defaultBodyType,
     desktopNotifications: settings.desktopNotifications,
     emailTheme: settings.emailTheme,
@@ -19,7 +20,7 @@ export const getSettingsTool: Tool = {
   definition: {
     name: 'get_settings',
     description:
-      'Return current global settings — defaultAccount, draftTtlMinutes, alwaysConfirm, defaultBodyType, emailTheme, desktopNotifications and autoBccSelf. Read this before assuming a default; change them with update_settings.',
+      'Return current global settings — defaultAccount, draftTtlMinutes, alwaysConfirm, autoSend, defaultBodyType, emailTheme, desktopNotifications and autoBccSelf. Read this before assuming a default; change them with update_settings.',
     inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
   },
   handler,

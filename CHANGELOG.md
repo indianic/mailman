@@ -4,6 +4,35 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`autoSend` setting — send as soon as you ask.** People ask for an email,
+  move on to other work, and the draft sits waiting for a "yes" that never
+  comes, so the mail never goes out. With `mailman settings set autoSend true`
+  (or `update_settings`), `draft_email` sends straight away and answers
+  `sent: true, autoSent: true`. Asking for the email counts as the approval.
+  The draft still waits for approval when the preview has warnings, or when
+  the call passes the new `holdForReview: true` (for "let me check it first").
+  If the send fails, nothing goes out and the error carries the `draftId`, so
+  it can be retried with `confirm_send`. Auto-sends count as sends in session
+  reports. Off by default. Never applies to campaigns.
+
+### Changed
+
+- **Drafts are kept on disk and last a day.** Drafts used to live only in the
+  MCP server's memory for 10 minutes, so a late "yes", or one from another
+  Claude session, found nothing to send. Drafts are now stored in
+  `drafts.json`. Recipients, subject, body and attachments are encrypted under
+  the master key, like `scheduled.json`. The default `draftTtlMinutes` is now
+  `1440`. Existing installs keep the value saved in their `settings.json` (10
+  unless changed); raise it with `mailman settings set draftTtlMinutes 1440`.
+  Records are deleted a day after they expire. Without a readable master key, a
+  draft is kept in memory for that process only, as before.
+- **A draft is claimed before it is sent.** `confirm_send` marks the draft
+  `sending` before dispatch, so two calls (from one session or two) cannot both
+  send it. A second call gets the new `SEND_IN_PROGRESS` code. A failed send
+  hands the draft back as pending.
+
 ### Security
 
 - **Attachments are confined and shown by their real path** (T-008 #1). Text

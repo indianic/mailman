@@ -11,6 +11,7 @@ const SETTING_INFO = {
   defaultAccount: { values: '<alias> | null', desc: "account used when you don't name one" },
   draftTtlMinutes: { values: 'positive integer', desc: 'minutes an unsent draft stays valid' },
   alwaysConfirm: { values: 'true | false', desc: 'require confirmation before every send' },
+  autoSend: { values: 'true | false', desc: 'send as soon as you ask, no confirm step (default false)' },
   defaultBodyType: { values: 'text | html', desc: 'body format for new emails' },
   emailTheme: { values: 'plain | polished', desc: 'polished = branded shell + IndiaNIC footer (HTML)' },
   desktopNotifications: { values: 'true | false', desc: 'desktop pop-up after each send' },
@@ -35,6 +36,7 @@ export async function runSettingsGet(_args: string[]): Promise<void> {
   row('defaultAccount', settings.defaultAccount ?? 'none');
   row('draftTtlMinutes', settings.draftTtlMinutes);
   row('alwaysConfirm', settings.alwaysConfirm);
+  row('autoSend', settings.autoSend);
   row('defaultBodyType', settings.defaultBodyType);
   row('emailTheme', settings.emailTheme);
   row('desktopNotifications', settings.desktopNotifications);
@@ -77,6 +79,12 @@ export async function runSettingsSet(args: string[]): Promise<void> {
       process.exit(1);
     }
     await updateSettings((current) => ({ ...current, alwaysConfirm: value === 'true' }));
+  } else if (key === 'autoSend') {
+    if (value !== 'true' && value !== 'false') {
+      fail('autoSend must be "true" or "false"');
+      process.exit(1);
+    }
+    await updateSettings((current) => ({ ...current, autoSend: value === 'true' }));
   } else if (key === 'desktopNotifications') {
     if (value !== 'true' && value !== 'false') {
       fail('desktopNotifications must be "true" or "false"');

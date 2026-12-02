@@ -167,7 +167,7 @@ test('draft_email preview shows the final composed body and warns on the broken 
     // finalBody is the draft body — signature fallback included, unlike bodyPreview.
     assert.match(res.preview.finalBody, /Kalpesh Gamit/);
     assert.doesNotMatch(res.preview.finalBody, /<table/);
-    assert.equal(getDraft(res.draftId)!.body, res.preview.finalBody);
+    assert.equal((await getDraft(res.draftId))!.body, res.preview.finalBody);
     assert.match((res.preview.warnings ?? []).join(' '), /signature is HTML/);
   }, HTML_SIG);
 });
@@ -235,7 +235,7 @@ test('update_account_profile warns when the declared type contradicts the conten
 test('autoBccSelf: off by default — no invented Bcc', async () => {
   await withAccount(async () => {
     const res = parse(await draftEmailTool.handler({ to: ['a@b.com'], subject: 's', body: 'b' }));
-    assert.deepEqual(getDraft(res.draftId)!.bcc, []);
+    assert.deepEqual((await getDraft(res.draftId))!.bcc, []);
   });
 });
 
@@ -243,7 +243,7 @@ test('autoBccSelf: when enabled, the sending account rides in Bcc and the previe
   await withAccount(async () => {
     await updateSettings((s) => ({ ...s, autoBccSelf: true }));
     const res = parse(await draftEmailTool.handler({ to: ['a@b.com'], subject: 's', body: 'b' }));
-    assert.deepEqual(getDraft(res.draftId)!.bcc, ['me@example.com']);
+    assert.deepEqual((await getDraft(res.draftId))!.bcc, ['me@example.com']);
     assert.equal(res.preview.autoBccSelf, true);
     assert.deepEqual(res.preview.bcc, ['me@example.com']);
   });
@@ -255,7 +255,7 @@ test('autoBccSelf: skipped when the sender is already a recipient — no duplica
     const res = parse(await draftEmailTool.handler({
       to: ['a@b.com'], cc: ['ME@example.com'], subject: 's', body: 'b',
     }));
-    assert.deepEqual(getDraft(res.draftId)!.bcc, []);
+    assert.deepEqual((await getDraft(res.draftId))!.bcc, []);
     assert.equal(res.preview.autoBccSelf, undefined);
   });
 });
@@ -266,6 +266,6 @@ test('autoBccSelf: an explicit bcc list is extended, not replaced', async () => 
     const res = parse(await draftEmailTool.handler({
       to: ['a@b.com'], bcc: ['archive@example.com'], subject: 's', body: 'b',
     }));
-    assert.deepEqual(getDraft(res.draftId)!.bcc.sort(), ['archive@example.com', 'me@example.com']);
+    assert.deepEqual((await getDraft(res.draftId))!.bcc.sort(), ['archive@example.com', 'me@example.com']);
   });
 });

@@ -43,7 +43,7 @@ test('draft_email carries inReplyTo into the draft', async () => {
       body: 'done',
       inReplyTo: PARENT,
     }));
-    const draft = getDraft(res.draftId)!;
+    const draft = (await getDraft(res.draftId))!;
     assert.equal(draft.inReplyTo, PARENT);
   });
 });
@@ -55,7 +55,7 @@ test('references defaults to [inReplyTo] so a caller only needs the one id', asy
     const res = parse(await draftEmailTool.handler({
       to: ['a@b.com'], subject: 'Re: x', body: 'y', inReplyTo: PARENT,
     }));
-    assert.deepEqual(getDraft(res.draftId)!.references, [PARENT]);
+    assert.deepEqual((await getDraft(res.draftId))!.references, [PARENT]);
   });
 });
 
@@ -65,14 +65,14 @@ test('an explicit references chain is preserved, not overwritten by the default'
     const res = parse(await draftEmailTool.handler({
       to: ['a@b.com'], subject: 'Re: deep', body: 'y', inReplyTo: PARENT, references: chain,
     }));
-    assert.deepEqual(getDraft(res.draftId)!.references, chain);
+    assert.deepEqual((await getDraft(res.draftId))!.references, chain);
   });
 });
 
 test('a fresh message gets no threading fields at all', async () => {
   await withAccount(async () => {
     const res = parse(await draftEmailTool.handler({ to: ['a@b.com'], subject: 'fresh', body: 'y' }));
-    const draft = getDraft(res.draftId)!;
+    const draft = (await getDraft(res.draftId))!;
     assert.equal(draft.inReplyTo, undefined);
     assert.equal(draft.references, undefined);
   });

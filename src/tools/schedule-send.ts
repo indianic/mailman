@@ -18,11 +18,11 @@ async function handler(rawArgs: Record<string, unknown>) {
   }
   const { draftId, sendAt } = parsed.data;
 
-  const draft = getDraft(draftId);
+  const draft = await getDraft(draftId);
   if (!draft) {
     return toolError(
       ErrorCodes.DRAFT_NOT_FOUND,
-      `No such draft: ${draftId} — drafts are in-memory and expire; call draft_email again to create a new one.`,
+      `No such draft: ${draftId} — it expired or never existed; call draft_email again to create a new one.`,
     );
   }
   // An already-sent draft has its own code. Reporting it as DRAFT_EXPIRED
@@ -61,7 +61,7 @@ async function handler(rawArgs: Record<string, unknown>) {
   // Nothing is sent by this call — the ticker just needs to exist so a
   // future tick can fire this entry once mailman itself isn't running.
   await installTickerIfNeeded();
-  markScheduled(draftId);
+  await markScheduled(draftId);
 
   return toolResponse({ scheduledId: entry.scheduledId, sendAt: entry.sendAt, status: entry.status });
 }
