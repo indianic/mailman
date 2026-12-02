@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-02
+
 ### Added
 
 - **`autoSend` holds a draft back when it should be checked first.** A draft
