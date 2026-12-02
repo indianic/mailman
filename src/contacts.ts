@@ -12,6 +12,30 @@ function findByEmail(contacts: Contact[], email: string): Contact | undefined {
 }
 
 /**
+ * The recipients autoSend must not send to without the user's approval: every
+ * address the user has not actually emailed before through mailman. "Emailed
+ * before" means a send went out to it (useCount > 0), which only a confirmed
+ * or auto send records. A contact that was merely added (add_contact, useCount
+ * 0) does not count: add_contact is a tool the model can call, so text the
+ * model reads could otherwise add an address and then mail it in one breath.
+ * The sending account's own address is always known.
+ *
+ * Fails closed: if contacts.json can't be read, every recipient is new.
+ */
+export async function recipientsNotEmailedBefore(recipients: string[], self: string): Promise<string[]> {
+  let contacts: Contact[] = [];
+  try {
+    contacts = await listContacts();
+  } catch {
+    contacts = [];
+  }
+  const known = new Set(contacts.filter((c) => c.useCount > 0).map((c) => c.email.toLowerCase()));
+  known.add(self.toLowerCase());
+  const unknown = recipients.filter((r) => !known.has(r.toLowerCase()));
+  return [...new Set(unknown.map((r) => r.toLowerCase()))];
+}
+
+/**
  * Called for every recipient of a successful confirm_send — auto-builds
  * the local address book from actual usage. `source` stays whatever it
  * was when the contact was first learned about (manual vs recents);

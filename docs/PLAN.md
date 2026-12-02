@@ -640,9 +640,14 @@ mail is a one-way, externally-visible action.
 `autoSend` is on by default since 1.12.0 (it was opt-in in 1.9–1.11). With it
 on, `draft_email` sends immediately, because the request itself is the
 approval: people ask for an email and move on, and a draft waiting for a "yes"
-that never comes was the common failure. It still holds the draft for review when the preview has warnings,
-or when the call passes `holdForReview: true`, and it never applies to
-campaigns. A held draft goes through `confirm_send` and `alwaysConfirm` as
+that never comes was the common failure. It still holds the draft for review
+when the preview has warnings, when the call passes `holdForReview: true`, or
+when any recipient is someone the user has not emailed before (`useCount` 0 in
+contacts.json; the sender's own address always counts as known). That last
+rule is the guard against prompt injection: text the model reads can ask it to
+mail a new address, and with no confirm step that would go out unseen. A
+contact added through `add_contact` but never emailed does not count, because
+the model can call that tool too. autoSend never applies to campaigns. A held draft goes through `confirm_send` and `alwaysConfirm` as
 usual. Users who want to approve every email run `mailman settings set autoSend
 false`.
 

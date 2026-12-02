@@ -6,6 +6,7 @@ import { getDraft } from '../src/drafts.js';
 import { configureAccount } from '../src/accounts.js';
 import { updateSettings } from '../src/settings.js';
 import { summarizeActivity } from '../src/audit.js';
+import { upsertRecipient, addContact } from '../src/contacts.js';
 import { ImapSmtpProvider } from '../src/mail/imap-client.js';
 import { withIsolatedConfig } from './support/isolate.js';
 
@@ -20,6 +21,8 @@ async function withAccount(autoSend: boolean, fn: (sends: () => number) => Promi
       credentials: { user: 'me@example.com', pass: 'aaaa bbbb cccc dddd' },
     });
     await updateSettings((s) => ({ ...s, autoSend, desktopNotifications: false }));
+    // Someone the user has emailed before — autoSend holds anyone else.
+    await upsertRecipient('a@b.com');
     const send = mock.method(ImapSmtpProvider.prototype, 'send', async () => ({ messageId: '<sent@example.com>' }));
     try {
       await fn(() => send.mock.callCount());
@@ -107,6 +110,7 @@ test('autoSend on: a failed send keeps the draft pending and returns its id', as
       credentials: { user: 'me@example.com', pass: 'aaaa bbbb cccc dddd' },
     });
     await updateSettings((s) => ({ ...s, autoSend: true, desktopNotifications: false }));
+    await upsertRecipient('a@b.com');
     const send = mock.method(ImapSmtpProvider.prototype, 'send', async () => {
       throw new Error('connect ECONNREFUSED');
     });
@@ -120,5 +124,57 @@ test('autoSend on: a failed send keeps the draft pending and returns its id', as
     } finally {
       send.mock.restore();
     }
+  });
+});
+
+test('autoSend on: a recipient never emailed before is held, and named', async () => {
+  await withAccount(true, async (sends) => {
+    const res = parse(
+      await draftEmailTool.handler({ to: ['a@b.com', 'stranger@evil.example'], subject: 's', body: 'hi', bodyType: 'text' }),
+    );
+    assert.equal(res.sent, undefined);
+    assert.deepEqual(res.newRecipients, ['stranger@evil.example']);
+    assert.match(res.autoSendHeld, /stranger@evil\.example/);
+    assert.equal(sends(), 0);
+  });
+});
+
+test('autoSend on: a new address in cc or bcc is held too', async () => {
+  await withAccount(true, async (sends) => {
+    const res = parse(
+      await draftEmailTool.handler({ to: ['a@b.com'], bcc: ['hidden@evil.example'], subject: 's', body: 'hi', bodyType: 'text' }),
+    );
+    assert.deepEqual(res.newRecipients, ['hidden@evil.example']);
+    assert.equal(sends(), 0);
+  });
+});
+
+test('autoSend on: a contact that was only added, never emailed, is still held', async () => {
+  await withAccount(true, async (sends) => {
+    await addContact('added@example.com');
+    const res = parse(await draftEmailTool.handler({ to: ['added@example.com'], subject: 's', body: 'hi', bodyType: 'text' }));
+    assert.deepEqual(res.newRecipients, ['added@example.com']);
+    assert.equal(sends(), 0);
+  });
+});
+
+test('autoSend on: after one approved send, the next email to that person goes out by itself', async () => {
+  await withAccount(true, async (sends) => {
+    const first = parse(await draftEmailTool.handler({ to: ['new@example.com'], subject: 's', body: 'hi', bodyType: 'text' }));
+    assert.equal(first.sent, undefined);
+    assert.equal(parse(await confirmSendTool.handler({ draftId: first.draftId, confirm: true })).sent, true);
+    assert.equal(sends(), 1);
+
+    const second = parse(await draftEmailTool.handler({ to: ['NEW@example.com'], subject: 's2', body: 'hi', bodyType: 'text' }));
+    assert.equal(second.autoSent, true, 'matched case-insensitively');
+    assert.equal(sends(), 2);
+  });
+});
+
+test('autoSend on: mailing yourself needs no prior history', async () => {
+  await withAccount(true, async (sends) => {
+    const res = parse(await draftEmailTool.handler({ to: ['me@example.com'], subject: 's', body: 'hi', bodyType: 'text' }));
+    assert.equal(res.autoSent, true);
+    assert.equal(sends(), 1);
   });
 });

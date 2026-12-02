@@ -32,7 +32,7 @@ email happens where you already work.
 ## Features
 
 - Send **and read** Gmail from your AI in plain English — "send those docs to Kalpesh," "show my last 10 emails"
-- **Ask once and it goes** — "send this to Kalpesh" sends it; no confirm step to forget. A draft with warnings, or one you asked to check first, waits for your approval. Prefer to approve every email? `mailman settings set autoSend false`
+- **Ask once and it goes** — "send this to Kalpesh" sends it; no confirm step to forget. A draft with warnings, one you asked to check first, or one to someone you have never emailed waits for your approval. Prefer to approve every email? `mailman settings set autoSend false`
 - **182 message templates** + `list_templates` (FYI, follow-up, meeting, forward/reply and more — a subject prefix + a hint your AI composes from)
 - **Personalised sends** — `draft_campaign` turns one message into N, each addressed to one person by name, nobody seeing anyone else. Refuses to draft rather than send "Hi ,"; resumes a partial run instead of re-sending. `ccFirstOnly`/`bccFirstOnly` copy your manager **once**, not once per recipient
 - **Signatures that render** — plain text or HTML, your choice made by content. Table layout for a photo beside text, and the photo travels *inside* the message (Content-ID) so it shows without a "load images" prompt

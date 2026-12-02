@@ -15,7 +15,7 @@ const SETTING_INFO = {
   emailTheme: { values: 'plain | polished', desc: 'polished = branded card, subject hero in a random colour (HTML)' },
   desktopNotifications: { values: 'true | false', desc: 'desktop pop-up after each send' },
   autoBccSelf: { values: 'true | false', desc: 'Bcc yourself on every send, so you keep a copy (default false)' },
-  autoSend: { values: 'true | false', desc: 'send as soon as you ask, no confirm step (default true; campaigns still confirm)' },
+  autoSend: { values: 'true | false', desc: 'send as soon as you ask; new recipients and warnings still confirm (default true)' },
 } as const;
 
 const SETTABLE_KEYS = Object.keys(SETTING_INFO) as (keyof typeof SETTING_INFO)[];
