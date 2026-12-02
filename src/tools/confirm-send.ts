@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { toolResponse, toolError } from '../response.js';
+import { toolResponse, toolError, type ToolResponse } from '../response.js';
 import { ErrorCodes } from '../errors.js';
 import { resolveAccount, AccountResolutionError } from '../accounts.js';
 import { NoMasterKeyError, KeyringUnavailableError } from '../config/keychain.js';
-import { getDraft, markSent, type Draft } from '../drafts.js';
+import { getDraft, claimForSend, releaseClaim, markSent, type Draft } from '../drafts.js';
 import { getProvider } from '../mail/get-provider.js';
 import { signatureInlineImages } from '../mail/compose.js';
 import { OAuth2AuthError, OAuth2RateLimitError } from '../auth/oauth2.js';
@@ -26,20 +26,60 @@ export function confirmationRequired(alwaysConfirm: boolean, confirm: boolean | 
   return alwaysConfirm && confirm !== true;
 }
 
+/** Why a draft that exists cannot be sent, or undefined when it is pending. */
+function unsendableReason(draft: Draft): ToolResponse | undefined {
+  switch (draft.state) {
+    case 'pending':
+      return undefined;
+    case 'expired':
+      return toolError(ErrorCodes.DRAFT_EXPIRED, 'This draft has expired — call draft_email again.');
+    case 'cancelled':
+      return toolError(ErrorCodes.DRAFT_EXPIRED, 'This draft was cancelled — call draft_email again.');
+    case 'scheduled':
+      return toolError(ErrorCodes.DRAFT_EXPIRED, 'This draft is already scheduled — see list_scheduled.');
+    case 'sending':
+      // Another call is dispatching it right now, or one was cut off mid-send.
+      // Either way, redrafting could deliver it twice.
+      return toolError(
+        ErrorCodes.SEND_IN_PROGRESS,
+        'This draft is being sent by another call, or a send of it was interrupted. Check the Sent folder (list_recent_emails folder "sent") before drafting it again.',
+      );
+    default:
+      return toolError(ErrorCodes.DRAFT_EXPIRED, `This draft is ${draft.state} — call draft_email again.`);
+  }
+}
+
+export type SendOutcome =
+  | { ok: true; messageId: string; sentAt: string }
+  | { ok: false; response: ToolResponse };
+
 /**
  * Send a pending draft and do the post-send bookkeeping. Callers own the
  * confirmation gate: confirm_send checks it, draft_email only gets here when
  * settings.autoSend is the user's standing permission.
+ *
+ * The draft is claimed (state `sending`) before it goes to the provider, so a
+ * second call — from this process or another session's — cannot send it too.
+ * A failed send hands it back as pending.
  */
-export async function dispatchDraft(draft: Draft) {
+export async function dispatchDraft(draft: Draft): Promise<SendOutcome> {
   let account;
   try {
     account = await resolveAccount(draft.account);
   } catch (err) {
     if (err instanceof AccountResolutionError) {
-      return toolError(err.code, err.message);
+      return { ok: false, response: toolError(err.code, err.message) };
     }
     throw err;
+  }
+
+  // Claimed only now, after everything that can fail without sending. Losing
+  // the claim means another call got there first.
+  const claim = await claimForSend(draft.draftId);
+  if (!claim.claimed) {
+    if (claim.draft?.state === 'sent' && claim.draft.result) return { ok: true, ...claim.draft.result };
+    const lost = claim.draft ? unsendableReason(claim.draft) : undefined;
+    return { ok: false, response: lost ?? toolError(ErrorCodes.DRAFT_NOT_FOUND, `No such draft: ${draft.draftId}`) };
   }
 
   const outboundMessage = {
@@ -61,20 +101,21 @@ export async function dispatchDraft(draft: Draft) {
     const provider = await getProvider(account);
     ({ messageId } = await provider.send(outboundMessage));
   } catch (err) {
+    await releaseClaim(draft.draftId);
     if (err instanceof NoMasterKeyError || err instanceof KeyringUnavailableError) {
-      return toolError(ErrorCodes.NO_MASTER_KEY, err.message);
+      return { ok: false, response: toolError(ErrorCodes.NO_MASTER_KEY, err.message) };
     }
     if (err instanceof OAuth2AuthError) {
-      return toolError(ErrorCodes.AUTH_EXPIRED, err.message);
+      return { ok: false, response: toolError(ErrorCodes.AUTH_EXPIRED, err.message) };
     }
     if (err instanceof OAuth2RateLimitError) {
-      return toolError(ErrorCodes.RATE_LIMITED, err.message, { retryAfterMs: err.retryAfterMs });
+      return { ok: false, response: toolError(ErrorCodes.RATE_LIMITED, err.message, { retryAfterMs: err.retryAfterMs }) };
     }
     throw err;
   }
 
   const sentAt = new Date().toISOString();
-  markSent(draft.draftId, { messageId, sentAt });
+  await markSent(draft.draftId, { messageId, sentAt });
 
   // Opt-in native desktop notification (off by default). Fire-and-forget:
   // the mail already went out, so a notification hiccup must never affect
@@ -90,7 +131,7 @@ export async function dispatchDraft(draft: Draft) {
     debugLog('recipient auto-upsert failed', { message: err instanceof Error ? err.message : String(err) });
   }
 
-  return toolResponse({ sent: true, messageId, sentAt });
+  return { ok: true, messageId, sentAt };
 }
 
 async function handler(rawArgs: Record<string, unknown>) {
@@ -100,11 +141,11 @@ async function handler(rawArgs: Record<string, unknown>) {
   }
   const { draftId } = parsed.data;
 
-  const draft = getDraft(draftId);
+  const draft = await getDraft(draftId);
   if (!draft) {
     return toolError(
       ErrorCodes.DRAFT_NOT_FOUND,
-      `No such draft: ${draftId} — drafts are in-memory and expire; call draft_email again to create a new one.`,
+      `No such draft: ${draftId} — it expired or never existed; call draft_email again to create a new one.`,
     );
   }
 
@@ -114,26 +155,25 @@ async function handler(rawArgs: Record<string, unknown>) {
   if (draft.state === 'sent' && draft.result) {
     return toolResponse({ sent: true, messageId: draft.result.messageId, sentAt: draft.result.sentAt });
   }
-  if (draft.state === 'expired') {
-    return toolError(ErrorCodes.DRAFT_EXPIRED, 'This draft has expired — call draft_email again.');
-  }
-  if (draft.state === 'cancelled') {
-    return toolError(ErrorCodes.DRAFT_EXPIRED, 'This draft was cancelled — call draft_email again.');
-  }
+  const refusal = unsendableReason(draft);
+  if (refusal) return refusal;
 
   // Confirmation gate — enforced here, not left to the caller's discretion.
   // With alwaysConfirm on (default), the draft is NOT sent unless confirm:true
-  // is passed. Show the user the draft_email preview, get their explicit "yes",
-  // then call confirm_send again with confirm:true.
+  // is passed. This holds with autoSend on too: under autoSend the only drafts
+  // that reach confirm_send are ones draft_email held back for the user to
+  // review (warnings, holdForReview), and those need the user's "yes".
   const settings = await getSettings();
-  if (!settings.autoSend && confirmationRequired(settings.alwaysConfirm, parsed.data.confirm)) {
+  if (confirmationRequired(settings.alwaysConfirm, parsed.data.confirm)) {
     return toolError(
       'CONFIRMATION_REQUIRED',
       'Not sent. alwaysConfirm is on: show the draft preview to the user, get their explicit approval, then call confirm_send again with confirm:true. (To stop being asked at all, the user can grant standing permission: mailman settings set autoSend true.)',
     );
   }
 
-  return dispatchDraft(draft);
+  const outcome = await dispatchDraft(draft);
+  if (!outcome.ok) return outcome.response;
+  return toolResponse({ sent: true, messageId: outcome.messageId, sentAt: outcome.sentAt });
 }
 
 export const confirmSendTool: Tool = {

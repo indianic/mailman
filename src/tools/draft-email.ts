@@ -9,6 +9,8 @@ import { formatFromAddress, appendSignature, resolveSignatureType, wrapEmail } f
 import { normalizeRecipientFields } from '../mail/recipients.js';
 import { getTemplate, applySubjectPrefix, buildForwardedBody } from '../mail/templates.js';
 import { dispatchDraft } from './confirm-send.js';
+import { appendActivity } from '../audit.js';
+import { debugLog } from '../logging.js';
 import type { Tool } from './types.js';
 
 const InputSchema = z.object({
@@ -36,6 +38,8 @@ const InputSchema = z.object({
   forwardedBody: z.string().optional(),
   inReplyTo: z.string().optional(),
   references: z.array(z.string()).optional(),
+  // With settings.autoSend on: keep this one as a draft for the user to review.
+  holdForReview: z.boolean().optional(),
 });
 
 function defaultSubject(attachments: DraftAttachment[]): string {
@@ -172,7 +176,7 @@ async function handler(rawArgs: Record<string, unknown>) {
   const autoBccSelf = settings.autoBccSelf && !alreadyRecipient;
   if (autoBccSelf) bcc.push(account.email);
 
-  const draft = createDraft({
+  const draft = await createDraft({
     account: account.alias,
     to: recipients.to,
     cc: recipients.cc,
@@ -217,19 +221,51 @@ async function handler(rawArgs: Record<string, unknown>) {
   };
 
   // settings.autoSend: the user has given standing permission, so there is no
-  // confirm step to wait on — and so no draft left to expire. A failed send
-  // comes back as the error; the draft stays pending, so confirm_send can retry.
-  if (settings.autoSend) {
-    const sent = await dispatchDraft(draft);
-    if (sent.isError) return sent;
+  // confirm step to wait on. Held back when the user asked to review this one,
+  // or when the preview has warnings — those are exactly the mistakes a human
+  // should see before the recipient does.
+  const autoSendHeld = !settings.autoSend
+    ? undefined
+    : input.holdForReview
+      ? 'holdForReview was set'
+      : warnings.length > 0
+        ? 'the preview has warnings'
+        : undefined;
+
+  if (settings.autoSend && !autoSendHeld) {
+    let outcome;
+    try {
+      outcome = await dispatchDraft(draft);
+    } catch (err) {
+      // An unexpected transport failure (SMTP refused, network down).
+      // dispatchDraft has already handed the draft back as pending.
+      outcome = {
+        ok: false as const,
+        response: toolError(ErrorCodes.SEND_FAILED, err instanceof Error ? err.message : String(err)),
+      };
+    }
+    if (!outcome.ok) {
+      // Nothing went out; the draft is still pending. Say so, with its id, so a
+      // fixed problem (expired auth, rate limit) can be retried with confirm_send.
+      const { code, message, ...extra } = JSON.parse(outcome.response.content[0].text) as Record<string, unknown>;
+      return toolError(
+        String(code),
+        `${String(message)} — autoSend tried to send this and it did NOT go out. The draft is kept (draftId ${draft.draftId}); after fixing the problem, send it with confirm_send({ draftId, confirm: true }).`,
+        { ...extra, draftId: draft.draftId },
+      );
+    }
+    // Counted as a send in session reports, the same as a confirm_send.
+    await appendActivity({ timestamp: new Date().toISOString(), tool: 'auto_send', account: account.alias, ok: true }).catch(
+      (err: unknown) => debugLog('audit log write failed', { message: err instanceof Error ? err.message : String(err) }),
+    );
     return toolResponse({
       sent: true,
-      messageId: draft.result?.messageId,
-      sentAt: draft.result?.sentAt,
+      messageId: outcome.messageId,
+      sentAt: outcome.sentAt,
       draftId: draft.draftId,
       autoSent: true,
       preview,
-      next_steps: ['Sent without a confirm step because settings.autoSend is on. Tell the user it went out and show them the preview.'],
+      next_steps: ['Sent without a confirm step because settings.autoSend is on. Tell the user it went out and show them the preview. Do NOT call confirm_send for this draft.'],
     });
   }
 
@@ -237,10 +273,14 @@ async function handler(rawArgs: Record<string, unknown>) {
     draftId: draft.draftId,
     expiresAt: draft.expiresAt,
     preview,
+    ...(autoSendHeld ? { autoSendHeld } : {}),
     next_steps: [
       warnings.length > 0
         ? 'This draft has warnings — surface them to the user along with the preview before calling confirm_send.'
         : 'Show this preview to the user and get explicit confirmation before calling confirm_send.',
+      ...(autoSendHeld
+        ? [`autoSend is on but this draft was NOT sent (${autoSendHeld}) — it waits for the user's approval like any other draft.`]
+        : []),
     ],
   });
 }
@@ -249,7 +289,7 @@ export const draftEmailTool: Tool = {
   definition: {
     name: 'draft_email',
     description:
-      'Resolve recipients/attachments/account and return a preview. Does not send — the only tool that sends is confirm_send, and it must only be called after the user has seen this preview and explicitly confirmed. Exception: when the user has turned on settings.autoSend (standing permission), this sends immediately and returns sent:true with the preview — no confirm_send call is needed.',
+      'Resolve recipients/attachments/account and return a preview. Does not send — the only tool that sends is confirm_send, and it must only be called after the user has seen this preview and explicitly confirmed. Exception: when the user has turned on settings.autoSend (standing permission), this sends immediately and returns sent:true with the preview — no confirm_send call is needed. With autoSend on, call this only when the user actually asked for the email to be sent; pass holdForReview:true when they asked to see or check it first. A draft whose preview has warnings is held for review rather than sent.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -300,6 +340,11 @@ export const draftEmailTool: Tool = {
           type: 'array',
           items: { type: 'string' },
           description: "Full Message-ID chain for a deep thread. Omit and it defaults to [inReplyTo], which is correct for replying to a root message.",
+        },
+        holdForReview: {
+          type: 'boolean',
+          description:
+            'Only matters when settings.autoSend is on: true keeps this as a draft for the user to review instead of sending it now. Set it whenever the user asked to see, check or approve the email before it goes.',
         },
       },
       required: ['to', 'body'],

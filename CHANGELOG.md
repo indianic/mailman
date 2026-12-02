@@ -4,6 +4,82 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`autoSend` holds a draft back when it should be checked first.** A draft
+  whose preview has warnings (markup in a text email, Markdown in an HTML one)
+  is not auto-sent; it waits for approval like any other draft. So does one
+  drafted with the new `holdForReview: true` ("let me check it first"). The
+  response says why, in `autoSendHeld`. A held draft needs `confirm:true` on
+  `confirm_send` while `alwaysConfirm` is on — autoSend no longer lifts that
+  gate, because the only drafts reaching `confirm_send` under autoSend are the
+  ones held for the user. A failed auto-send returns the `draftId` (new
+  `SEND_FAILED` code for a transport error), and auto-sends count as sends in
+  session reports.
+
+### Changed
+
+- **Drafts are kept on disk and last a day.** Drafts used to live only in the
+  MCP server's memory for 10 minutes, so a late "yes", or one from another
+  Claude session, found nothing to send. They are now stored in `drafts.json`,
+  with recipients, subject, body and attachments encrypted under the master
+  key, like `scheduled.json`. The default `draftTtlMinutes` is now `1440`.
+  Existing installs keep the value saved in their `settings.json` (10 unless
+  changed); raise it with `mailman settings set draftTtlMinutes 1440`.
+  Records are deleted a day after they expire. Without a readable master key,
+  a draft is kept in memory for that process only, as before. Drafts are not
+  re-encrypted by `auth rotate-key`; one made before a rotation reads as not
+  found.
+- **A draft is claimed before it is sent.** `confirm_send` and autoSend mark
+  the draft `sending` before dispatch, so two calls (from one session or two)
+  cannot both send it. A second call gets the new `SEND_IN_PROGRESS` code. A
+  failed send hands the draft back as pending.
+
+### Security
+
+- **Session reports redact far more secret forms, and redact before cutting**
+  (T-008 #2). `read_session_digest`, `list_sessions` and `mailman session`
+  let `DB_PASSWORD=`, `GITHUB_TOKEN=`, `MAILMAN_PASS=` and other env-style
+  names through (`\b` never matched after `_`), as well as quoted
+  passphrases, `Authorization: Basic`, `scheme://user:pw@host`, Google
+  `GOCSPX-`, `ya29.` and `1//` tokens, a Gmail app password after the word
+  "password", and email addresses. All are now redacted. Text is redacted
+  before the prompt, reply and tool-target caps cut it, so a private key
+  losing its END line or a token losing its tail no longer slips through; a
+  `BEGIN … PRIVATE KEY` with no END is redacted to the end of the text. The
+  session title (the host's, or the first prompt) and the git branch are
+  scrubbed too. The session index cache moves to version 2, so titles cached
+  raw by 1.8.0 are re-scanned once. Every rule is bounded to stay linear on
+  long input; the old JWT rule took 9 s on a 100 KB hostile string.
+- **A failed `crontab -l` no longer wipes the crontab** (T-008 #4). Any
+  error from `crontab -l` used to read as "no crontab", and the next
+  `schedule_send` replaced the user's whole crontab with mailman's one line.
+  Only "no crontab for <user>" counts as empty now; any other failure stops
+  with a message and writes nothing. Before rewriting, mailman saves the old
+  crontab to `crontab.bak` (0600) in its config dir.
+- **The scheduled-send ticker runs the installed version, not the latest
+  publish** (T-008 #6). The cron line, launchd plist and Windows task used to
+  run `npx -y @integratex/mailman`, which means whatever the registry serves,
+  every three minutes with no user action. They now run
+  `@integratex/mailman@<installed version>`. `mailman update` re-pins an
+  installed ticker, and the next `schedule_send` re-pins one left by 1.8.0.
+- **The cron line quotes PATH and refuses control characters** (T-008 #12).
+  An unquoted PATH ran `$(…)` or broke on a space under cron's `/bin/sh`, and
+  a newline in `MCP_MAILMAN_CONFIG_DIR` or the D-Bus address added a second
+  crontab entry. PATH is now quoted and `%`-escaped like the other values, and
+  a newline, carriage return, NUL or other control character is refused.
+- **The launchd plist escapes PATH and the log path** (T-008 #20). A node dir
+  or HOME containing `&` or `<` gave a plist launchd refused, so the ticker
+  never ran.
+
+### Fixed
+
+- **launchd picks up a changed ticker plist** (T-008 #24). An installed plist
+  was never rewritten, so a new environment or pin never applied. When the
+  content differs, mailman now rewrites it and reloads it (`launchctl unload`,
+  then `load -w`). The plist is written by temp file and rename, so a symlink
+  at its path is replaced, not written through.
+
 ## [1.10.0] - 2026-10-24
 
 ### Changed
@@ -61,48 +137,9 @@ All notable changes to this project will be documented in this file.
   and expand it again at send time, so the pattern could match files nobody
   reviewed. They now store the resolved real paths. Entries queued by 1.8.0
   still work, and the confinement check runs on them at send time.
-- **Session reports redact far more secret forms, and redact before cutting**
-  (T-008 #2). `read_session_digest`, `list_sessions` and `mailman session`
-  let `DB_PASSWORD=`, `GITHUB_TOKEN=`, `MAILMAN_PASS=` and other env-style
-  names through (`\b` never matched after `_`), as well as quoted
-  passphrases, `Authorization: Basic`, `scheme://user:pw@host`, Google
-  `GOCSPX-`, `ya29.` and `1//` tokens, a Gmail app password after the word
-  "password", and email addresses. All are now redacted. Text is redacted
-  before the prompt, reply and tool-target caps cut it, so a private key
-  losing its END line or a token losing its tail no longer slips through; a
-  `BEGIN … PRIVATE KEY` with no END is redacted to the end of the text. The
-  session title (the host's, or the first prompt) and the git branch are
-  scrubbed too. The session index cache moves to version 2, so titles cached
-  raw by 1.8.0 are re-scanned once. Every rule is bounded to stay linear on
-  long input; the old JWT rule took 9 s on a 100 KB hostile string.
-- **A failed `crontab -l` no longer wipes the crontab** (T-008 #4). Any
-  error from `crontab -l` used to read as "no crontab", and the next
-  `schedule_send` replaced the user's whole crontab with mailman's one line.
-  Only "no crontab for <user>" counts as empty now; any other failure stops
-  with a message and writes nothing. Before rewriting, mailman saves the old
-  crontab to `crontab.bak` (0600) in its config dir.
-- **The scheduled-send ticker runs the installed version, not the latest
-  publish** (T-008 #6). The cron line, launchd plist and Windows task used to
-  run `npx -y @integratex/mailman`, which means whatever the registry serves,
-  every three minutes with no user action. They now run
-  `@integratex/mailman@<installed version>`. `mailman update` re-pins an
-  installed ticker, and the next `schedule_send` re-pins one left by 1.8.0.
-- **The cron line quotes PATH and refuses control characters** (T-008 #12).
-  An unquoted PATH ran `$(…)` or broke on a space under cron's `/bin/sh`, and
-  a newline in `MCP_MAILMAN_CONFIG_DIR` or the D-Bus address added a second
-  crontab entry. PATH is now quoted and `%`-escaped like the other values, and
-  a newline, carriage return, NUL or other control character is refused.
-- **The launchd plist escapes PATH and the log path** (T-008 #20). A node dir
-  or HOME containing `&` or `<` gave a plist launchd refused, so the ticker
-  never ran.
 
 ### Fixed
 
-- **launchd picks up a changed ticker plist** (T-008 #24). An installed plist
-  was never rewritten, so a new environment or pin never applied. When the
-  content differs, mailman now rewrites it and reloads it (`launchctl unload`,
-  then `load -w`). The plist is written by temp file and rename, so a symlink
-  at its path is replaced, not written through.
 - **`~/` in an attachment path expands to the home directory.** It used to be
   taken literally and fail with `ATTACHMENT_NOT_FOUND`.
 

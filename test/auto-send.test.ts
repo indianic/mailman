@@ -5,6 +5,7 @@ import { confirmSendTool } from '../src/tools/confirm-send.js';
 import { getDraft } from '../src/drafts.js';
 import { configureAccount } from '../src/accounts.js';
 import { updateSettings } from '../src/settings.js';
+import { summarizeActivity } from '../src/audit.js';
 import { ImapSmtpProvider } from '../src/mail/imap-client.js';
 import { withIsolatedConfig } from './support/isolate.js';
 
@@ -32,7 +33,7 @@ test('autoSend off: draft_email only drafts, and confirm_send still demands conf
   await withAccount(false, async (sends) => {
     const res = parse(await draftEmailTool.handler({ to: ['a@b.com'], subject: 's', body: 'hi', bodyType: 'text' }));
     assert.equal(res.sent, undefined);
-    assert.equal(getDraft(res.draftId)!.state, 'pending');
+    assert.equal((await getDraft(res.draftId))!.state, 'pending');
     const refused = parse(await confirmSendTool.handler({ draftId: res.draftId }));
     assert.equal(refused.code, 'CONFIRMATION_REQUIRED');
     assert.equal(sends(), 0);
@@ -46,10 +47,78 @@ test('autoSend on: draft_email sends at once — no confirm step, nothing left t
     assert.equal(res.autoSent, true);
     assert.equal(res.messageId, '<sent@example.com>');
     assert.equal(res.preview.subject, 's');
-    assert.equal(getDraft(res.draftId)!.state, 'sent');
+    assert.equal((await getDraft(res.draftId))!.state, 'sent');
     assert.equal(sends(), 1);
     // A stray confirm_send afterwards is the idempotent replay, not a second send.
     assert.equal(parse(await confirmSendTool.handler({ draftId: res.draftId })).sent, true);
     assert.equal(sends(), 1);
+  });
+});
+
+test('autoSend on: an auto-send counts as a send in session reports', async () => {
+  await withAccount(true, async () => {
+    await draftEmailTool.handler({ to: ['a@b.com'], subject: 's', body: 'hi', bodyType: 'text' });
+    assert.equal((await summarizeActivity(1)).sent, 1);
+  });
+});
+
+test('autoSend on: holdForReview keeps it as a draft', async () => {
+  await withAccount(true, async (sends) => {
+    const res = parse(
+      await draftEmailTool.handler({ to: ['a@b.com'], subject: 's', body: 'hi', bodyType: 'text', holdForReview: true }),
+    );
+    assert.equal(res.sent, undefined);
+    assert.equal(res.autoSendHeld, 'holdForReview was set');
+    assert.equal((await getDraft(res.draftId))!.state, 'pending');
+    assert.equal(sends(), 0);
+  });
+});
+
+test('autoSend on: a draft with warnings is held for review', async () => {
+  await withAccount(true, async (sends) => {
+    const res = parse(
+      await draftEmailTool.handler({ to: ['a@b.com'], subject: 's', body: '<b>raw markup</b>', bodyType: 'text' }),
+    );
+    assert.equal(res.sent, undefined);
+    assert.equal(res.autoSendHeld, 'the preview has warnings');
+    assert.ok(res.preview.warnings.length > 0);
+    assert.equal(sends(), 0);
+  });
+});
+
+test('autoSend on: a held draft still needs confirm:true before confirm_send sends it', async () => {
+  await withAccount(true, async (sends) => {
+    const res = parse(
+      await draftEmailTool.handler({ to: ['a@b.com'], subject: 's', body: 'hi', bodyType: 'text', holdForReview: true }),
+    );
+    assert.equal(parse(await confirmSendTool.handler({ draftId: res.draftId })).code, 'CONFIRMATION_REQUIRED');
+    assert.equal(sends(), 0);
+    assert.equal(parse(await confirmSendTool.handler({ draftId: res.draftId, confirm: true })).sent, true);
+    assert.equal(sends(), 1);
+  });
+});
+
+test('autoSend on: a failed send keeps the draft pending and returns its id', async () => {
+  await withIsolatedConfig(async () => {
+    await configureAccount({
+      alias: 'w',
+      email: 'me@example.com',
+      method: 'app-password',
+      credentials: { user: 'me@example.com', pass: 'aaaa bbbb cccc dddd' },
+    });
+    await updateSettings((s) => ({ ...s, autoSend: true, desktopNotifications: false }));
+    const send = mock.method(ImapSmtpProvider.prototype, 'send', async () => {
+      throw new Error('connect ECONNREFUSED');
+    });
+    try {
+      const raw = await draftEmailTool.handler({ to: ['a@b.com'], subject: 's', body: 'hi', bodyType: 'text' });
+      assert.equal(raw.isError, true);
+      const res = parse(raw);
+      assert.equal(res.code, 'SEND_FAILED');
+      assert.ok(res.draftId);
+      assert.equal((await getDraft(res.draftId))!.state, 'pending');
+    } finally {
+      send.mock.restore();
+    }
   });
 });

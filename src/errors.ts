@@ -10,6 +10,10 @@ export const ErrorCodes = {
   DRAFT_EXPIRED: 'DRAFT_EXPIRED',
   DRAFT_ALREADY_SENT: 'DRAFT_ALREADY_SENT',
   DRAFT_NOT_FOUND: 'DRAFT_NOT_FOUND',
+  /** The draft is claimed by a send in flight, or one that was cut off — don't redraft blindly. */
+  SEND_IN_PROGRESS: 'SEND_IN_PROGRESS',
+  /** The provider refused or the connection failed; nothing went out. */
+  SEND_FAILED: 'SEND_FAILED',
   ATTACHMENT_TOO_LARGE: 'ATTACHMENT_TOO_LARGE',
   ATTACHMENT_NOT_FOUND: 'ATTACHMENT_NOT_FOUND',
   /** The path resolves into ~/.ssh, ~/.aws, ~/.gnupg, the config dir or the key file's dir. */

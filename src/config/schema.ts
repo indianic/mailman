@@ -112,7 +112,9 @@ export const DEFAULT_ACCOUNTS_FILE: AccountsFile = { schemaVersion: 1, accounts:
 export const DEFAULT_SETTINGS_FILE: SettingsFile = {
   schemaVersion: 1,
   defaultAccount: null,
-  draftTtlMinutes: 10,
+  // A day, not minutes: drafts are kept on disk (drafts.json), so a "yes" given
+  // after lunch, or from a new session, still finds the draft.
+  draftTtlMinutes: 1440,
   alwaysConfirm: true,
   defaultBodyType: 'html',
   desktopNotifications: true,
@@ -187,6 +189,46 @@ export type ScheduledEntry = z.infer<typeof ScheduledEntrySchema>;
 export type ScheduledFile = z.infer<typeof ScheduledFileSchema>;
 
 export const DEFAULT_SCHEDULED_FILE: ScheduledFile = { schemaVersion: 1, entries: [] };
+
+// drafts.json — drafts awaiting confirm_send, kept on disk so they outlive the
+// MCP server process (each Claude session runs its own) and a confirmation can
+// arrive hours later. Same split as scheduled.json: what the message says and
+// who it goes to is encrypted; the bookkeeping that is read and rewritten on
+// every state change stays plaintext.
+export const DraftContentSchema = z.object({
+  to: z.array(z.string()),
+  cc: z.array(z.string()),
+  bcc: z.array(z.string()),
+  subject: z.string(),
+  body: z.string(),
+  bodyType: z.enum(['text', 'html']),
+  attachments: z.array(
+    z.object({ path: z.string(), name: z.string(), sizeBytes: z.number(), mimeType: z.string() }),
+  ),
+  inReplyTo: z.string().optional(),
+  references: z.array(z.string()).optional(),
+});
+
+export const DraftRecordSchema = z.object({
+  draftId: z.string(),
+  account: z.string(),
+  state: z.enum(['pending', 'sending', 'sent', 'expired', 'cancelled', 'scheduled']),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+  content: EncryptedBlobSchema,
+  result: z.object({ messageId: z.string(), sentAt: z.string() }).optional(),
+});
+
+export const DraftsFileSchema = z.object({
+  schemaVersion: z.literal(1),
+  drafts: z.array(DraftRecordSchema),
+});
+
+export type DraftContent = z.infer<typeof DraftContentSchema>;
+export type DraftRecord = z.infer<typeof DraftRecordSchema>;
+export type DraftsFile = z.infer<typeof DraftsFileSchema>;
+
+export const DEFAULT_DRAFTS_FILE: DraftsFile = { schemaVersion: 1, drafts: [] };
 
 // --- Campaigns (personalised merge) --------------------------------------
 //

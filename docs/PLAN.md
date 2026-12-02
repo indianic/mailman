@@ -238,9 +238,13 @@ Windows: %APPDATA%\mcp-mailman\
 - Secrets (app passwords, OAuth client secret + refresh token) are encrypted
   at rest, never stored as plaintext JSON — key management is machine-bound;
   see Security model below.
-- Drafts (see below) are **in-memory only**, never written to disk — a
-  process restart invalidates any pending draft, which is fine since they're
-  short-lived.
+- Drafts (see below) are written to `drafts.json`, with their content
+  encrypted under the master key like `scheduled.json`. They outlive the MCP
+  server process and default to a one-day TTL, so a confirmation given hours
+  later, or from another session, still finds the draft. (They used to be
+  in-memory only, with a 10-minute TTL, so a user who asked for an email and
+  moved on lost it.) Without a readable master key, a draft falls back to the
+  old in-memory behaviour for that process.
 
 ## Security model — machine-bound credentials + activity audit
 
@@ -614,7 +618,7 @@ shutdown signal; better to fail the call cleanly and let Claude retry.
 config-dir/
 ├── accounts.json   [{alias, email, method, credentials(encrypted), ...}, ...]
 ├── contacts.json    {email, name?, source: "manual"|"recents", useCount, lastUsedAt}
-└── settings.json    { defaultAccount: "alias", draftTtlMinutes: 10, alwaysConfirm: true, defaultBodyType: "text" }
+└── settings.json    { defaultAccount: "alias", draftTtlMinutes: 1440, alwaysConfirm: true, autoSend: false, defaultBodyType: "text" }
 ```
 
 **Account resolution order** in `draft_email`:
@@ -631,9 +635,14 @@ leaves the existing default untouched unless `configure_account` is called
 with `setDefault: true`.
 
 `alwaysConfirm` defaults to `true` and is the intended default long-term —
-mail is a one-way, externally-visible action, so skipping confirmation isn't
-planned even for "trusted" low-risk cases unless a future request explicitly
-asks for an opt-out.
+mail is a one-way, externally-visible action.
+
+`autoSend` (default `false`) is the explicit opt-out that was later asked for.
+With it on, `draft_email` sends immediately, because the request itself is the
+approval. It still holds the draft for review when the preview has warnings,
+or when the call passes `holdForReview: true`, and it never applies to
+campaigns. A held draft goes through `confirm_send` and `alwaysConfirm` as
+usual.
 
 ## Recipient suggestions — sourced per auth method
 

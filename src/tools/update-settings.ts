@@ -63,7 +63,7 @@ export const updateSettingsTool: Tool = {
       type: 'object',
       properties: {
         defaultAccount: { type: ['string', 'null'], description: 'Alias used when draft_email gets no explicit account. null clears it.' },
-        draftTtlMinutes: { type: 'number', description: 'How long a draft stays confirmable before it expires' },
+        draftTtlMinutes: { type: 'number', description: 'How long a draft stays confirmable before it expires (default 1440 = 1 day)' },
         alwaysConfirm: { type: 'boolean', description: "Require confirm_send's `confirm` flag on every send (default true)" },
         defaultBodyType: { type: 'string', enum: ['text', 'html'], description: "What draft_email falls back to when a call omits bodyType" },
         emailTheme: { type: 'string', enum: ['plain', 'polished'], description: 'polished = branded MailMan card: subject hero on a random colour palette, IndiaNIC footer' },

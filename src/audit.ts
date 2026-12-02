@@ -94,7 +94,8 @@ export async function summarizeActivity(sinceHours = 24): Promise<ActivitySummar
       continue;
     }
     if (!entry.ok || Date.parse(entry.timestamp) < cutoff) continue;
-    if (entry.tool === 'confirm_send') summary.sent += 1;
+    // auto_send: draft_email sending on its own under settings.autoSend.
+    if (entry.tool === 'confirm_send' || entry.tool === 'auto_send') summary.sent += 1;
     else if (entry.tool === 'read_email') summary.read += 1;
     else if (entry.tool === 'search_emails') summary.searched += 1;
   }
