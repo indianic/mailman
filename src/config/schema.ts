@@ -95,12 +95,19 @@ export const SettingsFileSchema = z.object({
   // still load.
   autoBccSelf: z.boolean().default(false),
   // Standing permission to send: draft_email dispatches immediately instead of
-  // returning a draft that waits on confirm_send (and expires after
-  // draftTtlMinutes if nobody approves it). Off by default — the confirm step
-  // is the safety net, and lifting it has to be the user's explicit choice:
-  // `mailman settings set autoSend true`. Campaigns keep their own
-  // confirm_campaign gate regardless; one setting must not unlock a bulk send.
-  autoSend: z.boolean().default(false),
+  // returning a draft that waits on confirm_send. ON by default since 1.12.0:
+  // people ask for an email and move on, and a draft waiting for a "yes" that
+  // never comes is the common failure. Drafts with preview warnings, or drafted
+  // with holdForReview, still wait. Opt out with `mailman settings set
+  // autoSend false`. Campaigns keep their own confirm_campaign gate
+  // regardless; one setting must not unlock a bulk send.
+  autoSend: z.boolean().default(true),
+  // Which revision of the shipped defaults this file has been brought up to
+  // (see settings.ts's migrateDefaults). Absent in files written before 1.12.0,
+  // which read as revision 1. A file at the current revision is never migrated
+  // again, so a value the user sets afterwards — autoSend false, a short TTL —
+  // sticks.
+  defaultsRevision: z.number().int().nonnegative().default(1),
 });
 
 export type Account = z.infer<typeof AccountSchema>;
@@ -113,14 +120,16 @@ export const DEFAULT_SETTINGS_FILE: SettingsFile = {
   schemaVersion: 1,
   defaultAccount: null,
   // A day, not minutes: drafts are kept on disk (drafts.json), so a "yes" given
-  // after lunch, or from a new session, still finds the draft.
+  // after lunch, or from a new session, still finds the draft. Installs saved
+  // with the old default (10) are moved to this once by settings.ts.
   draftTtlMinutes: 1440,
   alwaysConfirm: true,
   defaultBodyType: 'html',
   desktopNotifications: true,
   emailTheme: 'polished',
   autoBccSelf: false,
-  autoSend: false,
+  autoSend: true,
+  defaultsRevision: 2,
 };
 
 // "google-contacts" is never stored here — it's fetched live from the

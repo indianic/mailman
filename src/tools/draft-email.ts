@@ -289,7 +289,7 @@ export const draftEmailTool: Tool = {
   definition: {
     name: 'draft_email',
     description:
-      'Resolve recipients/attachments/account and return a preview. Does not send — the only tool that sends is confirm_send, and it must only be called after the user has seen this preview and explicitly confirmed. Exception: when the user has turned on settings.autoSend (standing permission), this sends immediately and returns sent:true with the preview — no confirm_send call is needed. With autoSend on, call this only when the user actually asked for the email to be sent; pass holdForReview:true when they asked to see or check it first. A draft whose preview has warnings is held for review rather than sent.',
+      'Resolve recipients/attachments/account and return a preview. Does not send — the only tool that sends is confirm_send, and it must only be called after the user has seen this preview and explicitly confirmed. Exception: when settings.autoSend is on (the default since 1.12.0), this sends immediately and returns sent:true with the preview — no confirm_send call is needed. With autoSend on, call this only when the user actually asked for the email to be sent; pass holdForReview:true when they asked to see or check it first. A draft whose preview has warnings is held for review rather than sent.',
     inputSchema: {
       type: 'object',
       properties: {

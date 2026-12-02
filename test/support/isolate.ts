@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { getServiceName } from '../../src/config/keychain.js';
 import { defaultKeyFilePath } from '../../src/config/keystore/file.js';
+import { updateSettings } from '../../src/settings.js';
 
 /**
  * Shared test isolation. Not a `*.test.ts` file, so `npm test`'s
@@ -37,6 +38,12 @@ export interface IsolateOptions {
   keystore?: 'os-keychain' | 'passphrase' | 'env' | 'file';
   /** Extra environment for the body, cleared afterwards. */
   env?: Record<string, string>;
+  /**
+   * settings.autoSend for the body. Defaults to false here even though the
+   * shipped default is true: with it on, every draft_email in a test would try
+   * a real SMTP send with fake credentials. Tests about autoSend opt in.
+   */
+  autoSend?: boolean;
 }
 
 export async function withIsolatedConfig(
@@ -57,6 +64,7 @@ export async function withIsolatedConfig(
   Object.assign(process.env, options.env);
 
   try {
+    await updateSettings((current) => ({ ...current, autoSend: options.autoSend ?? false }));
     await fn(dir);
   } finally {
     // Resolve the key-file path while the config dir env is still set — it is

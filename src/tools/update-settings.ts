@@ -72,7 +72,7 @@ export const updateSettingsTool: Tool = {
         autoSend: {
           type: 'boolean',
           description:
-            'Standing permission to send: draft_email sends immediately, no confirm_send step and no draft expiry (default false). Set true ONLY when the user explicitly asks to stop being asked before each send. Campaigns are never affected.',
+            'Standing permission to send: draft_email sends immediately, with no confirm_send step (default true). Drafts with preview warnings, or drafted with holdForReview, still wait. Set false when the user wants to approve every email before it goes. Campaigns are never affected.',
         },
       },
       required: [],

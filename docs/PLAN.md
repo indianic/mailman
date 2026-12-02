@@ -618,7 +618,7 @@ shutdown signal; better to fail the call cleanly and let Claude retry.
 config-dir/
 ├── accounts.json   [{alias, email, method, credentials(encrypted), ...}, ...]
 ├── contacts.json    {email, name?, source: "manual"|"recents", useCount, lastUsedAt}
-└── settings.json    { defaultAccount: "alias", draftTtlMinutes: 1440, alwaysConfirm: true, autoSend: false, defaultBodyType: "text" }
+└── settings.json    { defaultAccount: "alias", draftTtlMinutes: 1440, alwaysConfirm: true, autoSend: true, defaultBodyType: "text", defaultsRevision: 2 }
 ```
 
 **Account resolution order** in `draft_email`:
@@ -637,12 +637,21 @@ with `setDefault: true`.
 `alwaysConfirm` defaults to `true` and is the intended default long-term —
 mail is a one-way, externally-visible action.
 
-`autoSend` (default `false`) is the explicit opt-out that was later asked for.
-With it on, `draft_email` sends immediately, because the request itself is the
-approval. It still holds the draft for review when the preview has warnings,
+`autoSend` is on by default since 1.12.0 (it was opt-in in 1.9–1.11). With it
+on, `draft_email` sends immediately, because the request itself is the
+approval: people ask for an email and move on, and a draft waiting for a "yes"
+that never comes was the common failure. It still holds the draft for review when the preview has warnings,
 or when the call passes `holdForReview: true`, and it never applies to
 campaigns. A held draft goes through `confirm_send` and `alwaysConfirm` as
-usual.
+usual. Users who want to approve every email run `mailman settings set autoSend
+false`.
+
+**Changing a shipped default.** settings.json stores every field once anything
+is saved, so a new default alone never reaches an existing install.
+`defaultsRevision` records which set of defaults a file has been brought up to;
+`migrateDefaults` in settings.ts moves an older file forward once and saves it,
+so a value the user sets afterwards sticks. Bump `CURRENT_DEFAULTS_REVISION`
+with any default that existing installs should pick up.
 
 ## Recipient suggestions — sourced per auth method
 

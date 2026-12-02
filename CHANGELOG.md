@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **`autoSend` is on by default, and drafts last a day for everyone.** Asking
+  for an email now sends it, with no confirm step to forget. A draft whose
+  preview has warnings, or drafted with `holdForReview`, still waits for
+  approval, and campaigns always keep `confirm_campaign`. New installs get
+  `autoSend: true` and `draftTtlMinutes: 1440`. Existing installs are moved
+  over once, on first read of `settings.json`: `autoSend` is switched on, and a
+  `draftTtlMinutes` still at the old default of 10 becomes 1440 (any other
+  value is kept). The file records this as `defaultsRevision: 2`, so setting
+  `mailman settings set autoSend false` afterwards sticks. **Users who want to
+  approve every email must run that command after upgrading.**
+
 ## [1.11.0] - 2026-12-02
 
 ### Added
