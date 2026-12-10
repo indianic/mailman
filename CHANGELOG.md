@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.14.2] - 2026-12-10
+
 ### Fixed
 
 - **`mailman contacts sync` shows progress.** It read the Sent folder for a
