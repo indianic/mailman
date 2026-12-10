@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Names are recorded with each send.** A send used to save only the
+  address, so someone first emailed as "Priya Patel <priya@…>" from one
+  project could not be found by "email Priya" from another. The draft now
+  keeps the display name and the send records it on the contact, filling a
+  contact that has no name (it never renames one). A send the user approved
+  (`confirm_send` with `confirm: true`) records a trusted name; an autoSend or
+  a campaign records it as model-set, which offers the person for
+  confirmation rather than picking them. An approved send that uses a
+  model-set name exactly confirms it.
+- **A name also matches the address.** "Ramesh" finds `ramesh.shah@…` even
+  when no name is saved, and since no tool can edit an address, that match is
+  trusted for someone the user has emailed.
+- **`mailman contacts sync`** learns from the Sent folder: fills missing names
+  and adds people emailed outside mailman (as not-yet-emailed, so autoSend
+  still asks the first time). It never replaces or vouches for a saved name.
+
 ## [1.13.0] - 2026-12-10
 
 ### Added

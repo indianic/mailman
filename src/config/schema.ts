@@ -338,6 +338,8 @@ export const DraftContentSchema = z.object({
   ),
   inReplyTo: z.string().optional(),
   references: z.array(z.string()).optional(),
+  /** Lowercased address → the display name the caller wrote ("Priya Patel <priya@x>"), recorded on the contact at send. */
+  recipientNames: z.record(z.string()).optional(),
 });
 
 export const DraftRecordSchema = z.object({

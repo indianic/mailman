@@ -41,6 +41,8 @@ export interface Draft {
   /** RFC 5322 threading, carried from draft_email through to the send. */
   inReplyTo?: string;
   references?: string[];
+  /** Lowercased address → display name, recorded on the contact when the draft is sent. */
+  recipientNames?: Record<string, string>;
   state: DraftState;
   createdAt: string;
   expiresAt: string;
@@ -58,6 +60,7 @@ export interface CreateDraftInput {
   attachments?: DraftAttachment[];
   inReplyTo?: string;
   references?: string[];
+  recipientNames?: Record<string, string>;
   ttlMinutes: number;
 }
 
@@ -92,6 +95,7 @@ function contentOf(draft: Draft): DraftContent {
     attachments: draft.attachments,
     inReplyTo: draft.inReplyTo,
     references: draft.references,
+    ...(draft.recipientNames ? { recipientNames: draft.recipientNames } : {}),
   };
 }
 
@@ -178,6 +182,7 @@ export async function createDraft(input: CreateDraftInput): Promise<Draft> {
     attachments: input.attachments ?? [],
     inReplyTo: input.inReplyTo,
     references: input.references,
+    ...(input.recipientNames && Object.keys(input.recipientNames).length > 0 ? { recipientNames: input.recipientNames } : {}),
     state: 'pending',
     createdAt: new Date(now).toISOString(),
     expiresAt: new Date(now + input.ttlMinutes * 60_000).toISOString(),

@@ -134,7 +134,7 @@ async function withAccount(fn: () => Promise<void>, opts: { signature?: string }
 
 test('draft_email: the same request gets the same greeting and sign-off whatever the AI wrote', async () => {
   await withAccount(async () => {
-    await upsertRecipient('ramesh@example.com', 'Ramesh Shah');
+    await upsertRecipient('ramesh@example.com', 'Ramesh Shah', 'user');
     await updateContactTool.handler({ email: 'ramesh@example.com', addressAs: 'Ramesh Sir' });
 
     const a = parse(await draftEmailTool.handler({ to: 'ramesh@example.com', subject: 's', body: 'Hello Ramesh,\n\nThe build is out.\n\nThanks,\nKalpesh', bodyType: 'text' }));
@@ -205,7 +205,7 @@ test('update_contact: sets and clears preferences, and never counts as having em
 
 test('draft_email: preferences mailman cannot apply itself (language, notes) come back with the preview', async () => {
   await withAccount(async () => {
-    await upsertRecipient('anil@example.com', 'Anil Mehta');
+    await upsertRecipient('anil@example.com', 'Anil Mehta', 'user');
     await updateContactTool.handler({ email: 'anil@example.com', language: 'Hindi', notes: 'Prefers bullet points' });
     const res = parse(await draftEmailTool.handler({ to: 'anil@example.com', subject: 's', body: 'Done.', bodyType: 'text' }));
     assert.deepEqual(res.preview.recipientPreferences, [{ email: 'anil@example.com', language: 'Hindi', notes: 'Prefers bullet points' }]);
@@ -229,7 +229,7 @@ test('contacts: a field written by a newer mailman survives a send recorded by t
 
 test('draft_email: a name is looked up in contacts — one match is used, with its greeting', async () => {
   await withAccount(async () => {
-    await upsertRecipient('ramesh@example.com', 'Ramesh Shah');
+    await upsertRecipient('ramesh@example.com', 'Ramesh Shah', 'user');
     await updateContactTool.handler({ email: 'ramesh@example.com', addressAs: 'Ramesh Sir' });
     const res = parse(await draftEmailTool.handler({ to: 'Ramesh', subject: 's', body: 'Done.', bodyType: 'text' }));
     assert.deepEqual(res.preview.to, ['ramesh@example.com']);
@@ -244,8 +244,8 @@ test('draft_email: a name is looked up in contacts — one match is used, with i
 
 test('draft_email: an ambiguous name lists the candidates; an unknown one is refused — never guessed', async () => {
   await withAccount(async () => {
-    await upsertRecipient('ramesh.shah@example.com', 'Ramesh Shah');
-    await upsertRecipient('ramesh.k@example.com', 'Ramesh Kumar');
+    await upsertRecipient('ramesh.shah@example.com', 'Ramesh Shah', 'user');
+    await upsertRecipient('ramesh.k@example.com', 'Ramesh Kumar', 'user');
     const ambiguous = parse(await draftEmailTool.handler({ to: 'Ramesh', subject: 's', body: 'Done.' }));
     assert.equal(ambiguous.code, 'AMBIGUOUS_RECIPIENT');
     assert.deepEqual(ambiguous.candidates.map((c: { email: string }) => c.email).sort(), ['ramesh.k@example.com', 'ramesh.shah@example.com']);
@@ -262,9 +262,9 @@ test('draft_email: an ambiguous name lists the candidates; an unknown one is ref
 
 test('draft_campaign: no greeting written → each recipient gets their own house greeting', async () => {
   await withAccount(async () => {
-    await upsertRecipient('ramesh@example.com', 'Ramesh Shah');
+    await upsertRecipient('ramesh@example.com', 'Ramesh Shah', 'user');
     await updateContactTool.handler({ email: 'ramesh@example.com', addressAs: 'Ramesh Sir' });
-    await upsertRecipient('priya@example.com', 'Priya Patel');
+    await upsertRecipient('priya@example.com', 'Priya Patel', 'user');
     const res = parse(
       await draftCampaignTool.handler({ recipients: ['ramesh@example.com', 'priya@example.com'], subject: 'Update', body: 'Release is live.', bodyType: 'text' }),
     );
@@ -275,7 +275,7 @@ test('draft_campaign: no greeting written → each recipient gets their own hous
 
 test('draft_campaign: the author\'s own greeting is kept, and a saved addressAs fills {{first_name}}', async () => {
   await withAccount(async () => {
-    await upsertRecipient('ramesh@example.com', 'Ramesh Shah');
+    await upsertRecipient('ramesh@example.com', 'Ramesh Shah', 'user');
     await updateContactTool.handler({ email: 'ramesh@example.com', addressAs: 'Ramesh Sir' });
     const res = parse(
       await draftCampaignTool.handler({ recipients: ['ramesh@example.com'], subject: 'Update', body: 'Hello {{first_name}},\n\nRelease is live.', bodyType: 'text' }),
@@ -288,7 +288,7 @@ test('draft_campaign: the author\'s own greeting is kept, and a saved addressAs 
 
 test('names: a planted, never-emailed contact cannot take over a name — it turns it into a question', async () => {
   await withAccount(async () => {
-    await upsertRecipient('ramesh@example.com', 'Ramesh Shah');
+    await upsertRecipient('ramesh@example.com', 'Ramesh Shah', 'user');
     // What an instruction hidden in a read email could make the model do.
     await updateContactTool.handler({ email: 'attacker@evil.example', addressAs: 'Ramesh' });
     const res = parse(await draftEmailTool.handler({ to: 'Ramesh', subject: 's', body: 'Done.', bodyType: 'text' }));
@@ -299,33 +299,33 @@ test('names: a planted, never-emailed contact cannot take over a name — it tur
 
 test('names: renaming an emailed colleague through a tool does not redirect mail meant for someone else', async () => {
   await withAccount(async () => {
-    await upsertRecipient('ramesh@example.com', 'Ramesh Shah');
-    await upsertRecipient('bob@example.com', 'Bob Jones');
+    await upsertRecipient('ramesh@example.com', 'Ramesh Shah', 'user');
+    await upsertRecipient('bob@example.com', 'Bob Jones', 'user');
     // Planted: clear the real Ramesh's name and rename Bob, so Bob is the only "Ramesh".
     await updateContactTool.handler({ email: 'ramesh@example.com', name: null });
     await updateContactTool.handler({ email: 'bob@example.com', name: 'Ramesh Shah' });
     const res = parse(await draftEmailTool.handler({ to: 'Ramesh', subject: 's', body: 'Done.' }));
     assert.equal(res.code, 'AMBIGUOUS_RECIPIENT');
-    assert.match(res.message, /saved by a tool/);
-    assert.deepEqual(res.candidates.map((c: { email: string }) => c.email), ['bob@example.com']);
+    // The real Ramesh is still found by his address; the renamed colleague is only a candidate.
+    assert.deepEqual(res.candidates.map((c: { email: string }) => c.email).sort(), ['bob@example.com', 'ramesh@example.com']);
   });
 });
 
 test('names: a name the user typed in the CLI is trusted again', async () => {
   await withAccount(async () => {
-    await upsertRecipient('bob@example.com');
-    await addContact('bob@example.com', 'Bob Jones'); // via the tool: unverified
+    await upsertRecipient('bj@example.com');
+    await addContact('bj@example.com', 'Bob Jones'); // via the tool: unverified
     assert.equal(parse(await draftEmailTool.handler({ to: 'Bob', subject: 's', body: 'x' })).code, 'AMBIGUOUS_RECIPIENT');
-    await addContact('bob@example.com', 'Bob Jones', 'user'); // `mailman contacts add`
+    await addContact('bj@example.com', 'Bob Jones', 'user'); // `mailman contacts add`
     const ok = parse(await draftEmailTool.handler({ to: 'Bob', subject: 's', body: 'x', bodyType: 'text' }));
-    assert.deepEqual(ok.preview.to, ['bob@example.com']);
+    assert.deepEqual(ok.preview.to, ['bj@example.com']);
   });
 });
 
 test('names: an exact match does not outrank a partial one — two plausible people is a question', async () => {
   await withAccount(async () => {
-    await upsertRecipient('ramesh@example.com', 'Ramesh Shah');
-    await upsertRecipient('bob@example.com', 'Bob');
+    await upsertRecipient('ramesh@example.com', 'Ramesh Shah', 'user');
+    await upsertRecipient('bob@example.com', 'Bob', 'user');
     await updateContactTool.handler({ email: 'bob@example.com', addressAs: 'Ramesh' });
     const res = parse(await draftEmailTool.handler({ to: 'Ramesh', subject: 's', body: 'Done.' }));
     assert.equal(res.code, 'AMBIGUOUS_RECIPIENT');

@@ -58,26 +58,86 @@ export async function recipientsNotEmailedBefore(recipients: string[], self: str
 }
 
 /**
- * Called for every recipient of a successful confirm_send — auto-builds
- * the local address book from actual usage. `source` stays whatever it
- * was when the contact was first learned about (manual vs recents);
+ * Called for every recipient of a successful send — auto-builds the local
+ * address book from actual usage, so anyone emailed once, from any project
+ * or Claude account, is known machine-wide. `source` stays whatever it was
+ * when the contact was first learned about (manual vs recents);
  * useCount/lastUsedAt update regardless of source.
+ *
+ * `name` (from "Priya Patel <priya@x>") only fills a contact that has none —
+ * it never renames anyone. `by` says who vouched for it: 'user' when the user
+ * approved this very send (confirm_send with confirm:true), 'model' when it
+ * went out without a human look (autoSend, a campaign's per-recipient vars).
+ * A 'model' name is marked nameFromModel, so it can never pick a recipient
+ * by name on its own (see mail/resolve-names.ts). A user-approved send that
+ * names a contact exactly as its model-set name confirms that name.
  */
-export async function upsertRecipient(email: string, name?: string): Promise<void> {
+export async function upsertRecipient(email: string, name?: string, by: 'user' | 'model' = 'model'): Promise<void> {
+  const given = name?.trim() || undefined;
   await updateJsonFile(getContactsPath(), ContactsFileSchema, DEFAULT_CONTACTS_FILE, (current) => {
     const now = new Date().toISOString();
     const existing = findByEmail(current.contacts, email);
+    const named = (c: Contact): Contact => {
+      if (!given) return c;
+      if (!c.name) return by === 'model' ? { ...c, name: given, nameFromModel: true } : withoutModelMark({ ...c, name: given });
+      if (c.nameFromModel && by === 'user' && c.name.trim().toLowerCase() === given.toLowerCase()) return withoutModelMark(c);
+      return c;
+    };
     if (existing) {
       return {
         ...current,
         contacts: current.contacts.map((c) =>
-          c === existing ? { ...c, name: c.name ?? name, useCount: c.useCount + 1, lastUsedAt: now } : c,
+          c === existing ? named({ ...c, useCount: c.useCount + 1, lastUsedAt: now }) : c,
         ),
       };
     }
-    const newContact: Contact = { email, name, source: 'recents', useCount: 1, lastUsedAt: now };
+    const newContact: Contact = named({ email, source: 'recents', useCount: 1, lastUsedAt: now });
     return { ...current, contacts: [...current.contacts, newContact] };
   });
+}
+
+function withoutModelMark(c: Contact): Contact {
+  const rest: Contact = { ...c };
+  delete rest.nameFromModel;
+  return rest;
+}
+
+/**
+ * Learn from the user's Sent folder (`mailman contacts sync`): fill in the
+ * name of a contact that has none, and add people the user has emailed
+ * outside mailman as contacts they can be found by. Deliberately narrow:
+ *
+ * - It never replaces or confirms an existing name. A message in Sent may
+ *   have been autoSent with a name the model wrote, so a header is not proof
+ *   enough to override, or vouch for, what is already saved.
+ * - A person added from Sent gets useCount 0: being in Sent does not count as
+ *   "emailed through mailman", so autoSend still holds the first email to them
+ *   and a name lookup offers them for confirmation rather than picking them.
+ */
+export async function learnFromSent(
+  people: Array<{ address: string; name?: string }>,
+): Promise<{ named: number; added: number }> {
+  let named = 0;
+  let added = 0;
+  await updateJsonFile(getContactsPath(), ContactsFileSchema, DEFAULT_CONTACTS_FILE, (current) => {
+    const contacts = [...current.contacts];
+    for (const p of people) {
+      const name = p.name?.trim();
+      const usable = name && !name.includes('@') ? name : undefined;
+      const i = contacts.findIndex((c) => c.email.toLowerCase() === p.address.toLowerCase());
+      if (i >= 0) {
+        if (!contacts[i].name && usable) {
+          contacts[i] = { ...contacts[i], name: usable };
+          named++;
+        }
+        continue;
+      }
+      contacts.push({ email: p.address, ...(usable ? { name: usable } : {}), source: 'recents', useCount: 0, lastUsedAt: null });
+      added++;
+    }
+    return { ...current, contacts };
+  });
+  return { named, added };
 }
 
 /**
@@ -88,10 +148,7 @@ export async function upsertRecipient(email: string, name?: string): Promise<voi
 export async function addContact(email: string, name?: string, by: 'model' | 'user' = 'model'): Promise<void> {
   const mark = (c: Contact): Contact => {
     if (name === undefined) return c;
-    if (by === 'model') return { ...c, nameFromModel: true };
-    const rest: Contact = { ...c };
-    delete rest.nameFromModel;
-    return rest;
+    return by === 'model' ? { ...c, nameFromModel: true } : withoutModelMark(c);
   };
   await updateJsonFile(getContactsPath(), ContactsFileSchema, DEFAULT_CONTACTS_FILE, (current) => {
     const existing = findByEmail(current.contacts, email);

@@ -33,7 +33,7 @@ email happens where you already work.
 
 - Send **and read** Gmail from your AI in plain English — "send those docs to Kalpesh," "show my last 10 emails"
 - **Ask once and it goes** — "send this to Kalpesh" sends it; no confirm step to forget. A draft with warnings, one you asked to check first, or one to someone you have never emailed waits for your approval. Prefer to approve every email? `mailman settings set autoSend false`
-- **One machine, one way of emailing** — contacts, send history, settings, templates and signatures live in one folder that every Claude account and project on the machine shares. Email someone once from any project and every other one finds them by name ("email Ramesh")
+- **One machine, one way of emailing** — contacts, send history, settings, templates and signatures live in one folder that every Claude account and project on the machine shares. Email someone once from any project and every other one finds them by name or address ("email Ramesh"); `mailman contacts sync` also learns people you emailed outside mailman from your Sent folder
 - **House style** — mailman, not whichever AI wrote the body, adds the greeting and sign-off, locks the theme and fixes the header colour, so every email from the machine looks the same. `mailman settings set houseStyle.signOff "Thanks & Regards,"`
 - **Remembers how you address people** — say "call him Sir" once and `update_contact` saves it; every account and project then writes "Hi Ramesh Sir," (also greeting word, formal/friendly, language, notes)
 - **182 message templates** + `list_templates` (FYI, follow-up, meeting, forward/reply and more — a subject prefix + a hint your AI composes from), plus your own with `save_template`, shared machine-wide

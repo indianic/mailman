@@ -49,6 +49,21 @@ const InputSchema = z.object({
   houseStyle: z.boolean().optional(),
 });
 
+/** Lowercased address → the display name written for it in to/cc/bcc. */
+function displayNames(
+  fields: { to: string | string[]; cc?: string | string[]; bcc?: string | string[] },
+  skip: Set<string>,
+): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const value of [fields.to, fields.cc ?? [], fields.bcc ?? []]) {
+    for (const e of parseRecipientEntries(value).entries) {
+      const key = e.address.toLowerCase();
+      if (e.name && !skip.has(key) && !names[key]) names[key] = e.name;
+    }
+  }
+  return names;
+}
+
 /** Any to/cc/bcc entry written as a name rather than an address. */
 function hasNameEntries(...fields: Array<string | string[] | undefined>): boolean {
   return fields.some((f) => f !== undefined && (Array.isArray(f) ? f : [f]).some((item) => splitEntries(item).some((e) => isNameEntry(e.trim()))));
@@ -272,6 +287,10 @@ async function handler(rawArgs: Record<string, unknown>) {
     // caller only has to pass the one id it got from read_email; pass the array
     // explicitly to preserve a longer chain.
     references: input.references ?? (input.inReplyTo ? [input.inReplyTo] : undefined),
+    // "Priya Patel <priya@x>" → recorded on the contact at send, so she can be
+    // found by name later from any project. Names that came from a contact
+    // lookup are skipped: that contact already has its name.
+    recipientNames: displayNames(fields, new Set(resolvedNames.map((r) => r.email.toLowerCase()))),
     ttlMinutes: settings.draftTtlMinutes,
   });
 
@@ -339,7 +358,7 @@ async function handler(rawArgs: Record<string, unknown>) {
   if (settings.autoSend && !autoSendHeld) {
     let outcome;
     try {
-      outcome = await dispatchDraft(draft);
+      outcome = await dispatchDraft(draft, { confirmedByUser: false });
     } catch (err) {
       // An unexpected transport failure (SMTP refused, network down).
       // dispatchDraft has already handed the draft back as pending.

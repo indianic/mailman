@@ -8,7 +8,7 @@ import { runRotateKey } from './rotate-key.js';
 import { runMigrateKeystore } from './migrate-keystore.js';
 import { runAuthLogin } from './auth-login.js';
 import { runSettingsGet, runSettingsSet } from './settings.js';
-import { runContactsList, runContactsAdd, runContactsRemove } from './contacts.js';
+import { runContactsList, runContactsAdd, runContactsRemove, runContactsSync } from './contacts.js';
 import { runSendScheduled } from './send-scheduled.js';
 import { runScheduledList } from './scheduled.js';
 import { runSessionList, runSessionReport } from './session.js';
@@ -56,10 +56,11 @@ const COMMANDS: Record<string, CommandEntry> = {
   'auth login': { handler: runAuthLogin, summary: 'OAuth2 consent for an account' },
   'auth rotate-key': { handler: runRotateKey, summary: 'Rotate the master encryption key' },
   'auth migrate-keystore': { handler: runMigrateKeystore, summary: 'Move the master key to another keystore (--to os-keychain|passphrase|env|file)' },
-  contacts: { handler: null, summary: 'see `contacts list` / `contacts add` / `contacts remove`' },
+  contacts: { handler: null, summary: 'see `contacts list` / `contacts add` / `contacts remove` / `contacts sync`' },
   'contacts list': { handler: runContactsList, summary: 'Print the local address book' },
   'contacts add': { handler: runContactsAdd, summary: 'Add a contact manually' },
   'contacts remove': { handler: runContactsRemove, summary: 'Remove a contact' },
+  'contacts sync': { handler: runContactsSync, summary: 'Learn names and contacts from your Sent folder' },
   settings: { handler: null, summary: 'see `settings get` / `settings set`' },
   'settings get': { handler: runSettingsGet, summary: 'Print current global settings' },
   'settings set': { handler: runSettingsSet, summary: 'Update one setting' },

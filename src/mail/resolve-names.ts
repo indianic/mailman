@@ -56,26 +56,48 @@ function trustedName(c: Contact): boolean {
 }
 
 /**
+ * The words of an address's local part: "ramesh.shah@x" → "ramesh shah". A
+ * contact with no name, or one never named the way the user says it, is still
+ * found by the address the user actually wrote to.
+ */
+function localPartLabel(email: string): string {
+  return email.split('@')[0].replace(/[._+-]+/g, ' ').replace(/\d+/g, ' ');
+}
+
+/**
  * Every contact a name could mean: an exact or every-word match ("Ramesh"
- * matches "Ramesh Shah") on its name or addressAs. One set, no precedence, so
- * a planted label can only add a candidate, never outrank the real person.
- * Several contacts for one address count once.
+ * matches "Ramesh Shah") on its name, addressAs, or address ("ramesh.shah@").
+ * One set, no precedence, so a planted label can only add a candidate, never
+ * outrank the real person. Several contacts for one address count once.
  */
 export function matchName(query: string, contacts: Contact[]): Contact[] {
   const q = norm(query);
   const qTokens = tokens(query);
   if (qTokens.length === 0) return [];
-  return dedupe(contacts.filter((c) => labelMatches(c.name, q, qTokens) || labelMatches(c.addressAs, q, qTokens)));
+  return dedupe(
+    contacts.filter(
+      (c) =>
+        labelMatches(c.name, q, qTokens) ||
+        labelMatches(c.addressAs, q, qTokens) ||
+        labelMatches(localPartLabel(c.email), q, qTokens),
+    ),
+  );
 }
 
 /**
  * True when this contact may be picked by this name without asking: the user
- * has emailed them, and the name matched on a trusted name. A match only
- * through addressAs or a model-set name (both writable by update_contact,
- * which text the model reads could trigger) needs the user's confirmation.
+ * has emailed them, and the name matched on a trusted name or on the address
+ * itself (no tool can edit an address). A match only through addressAs or a
+ * model-set name (both writable by tools that text the model reads could
+ * trigger) needs the user's confirmation.
  */
 function safeToPick(c: Contact, query: string): boolean {
-  return c.useCount > 0 && trustedName(c) && labelMatches(c.name, norm(query), tokens(query));
+  const q = norm(query);
+  const t = tokens(query);
+  return (
+    c.useCount > 0 &&
+    ((trustedName(c) && labelMatches(c.name, q, t)) || labelMatches(localPartLabel(c.email), q, t))
+  );
 }
 
 function dedupe(list: Contact[]): Contact[] {

@@ -193,7 +193,8 @@ export async function dispatchCampaign(
       // Best-effort bookkeeping — the mail is already gone, so a contacts
       // write failing must not turn a delivered message into a reported one.
       try {
-        await upsertRecipient(recipient.email, recipient.vars.name);
+        // 'model': per-recipient names are not each reviewed, so they never pick a recipient by name alone.
+        await upsertRecipient(recipient.email, recipient.vars.name, 'model');
       } catch (err) {
         debugLog('campaign: recipient auto-upsert failed', {
           message: err instanceof Error ? err.message : String(err),

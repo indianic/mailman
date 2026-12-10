@@ -62,7 +62,12 @@ export type SendOutcome =
  * second call — from this process or another session's — cannot send it too.
  * A failed send hands it back as pending.
  */
-export async function dispatchDraft(draft: Draft): Promise<SendOutcome> {
+/**
+ * `confirmedByUser`: the user approved this send (confirm_send with
+ * confirm:true). It decides whether the recipients' names recorded with the
+ * send are trusted (see contacts.ts upsertRecipient); an autoSend is not.
+ */
+export async function dispatchDraft(draft: Draft, opts: { confirmedByUser?: boolean } = {}): Promise<SendOutcome> {
   let account;
   try {
     account = await resolveAccount(draft.account);
@@ -125,8 +130,11 @@ export async function dispatchDraft(draft: Draft): Promise<SendOutcome> {
   // Best-effort: the mail already went out, so a contacts-bookkeeping
   // failure shouldn't turn a successful send into an error response.
   try {
-    const recipients = [...draft.to, ...draft.cc, ...draft.bcc];
-    await Promise.all(recipients.map((email) => upsertRecipient(email)));
+    // Sequential, not Promise.all: the same file, and each update reads the last.
+    const by = opts.confirmedByUser ? 'user' : 'model';
+    for (const email of [...draft.to, ...draft.cc, ...draft.bcc]) {
+      await upsertRecipient(email, draft.recipientNames?.[email.toLowerCase()], by);
+    }
   } catch (err) {
     debugLog('recipient auto-upsert failed', { message: err instanceof Error ? err.message : String(err) });
   }
@@ -171,7 +179,7 @@ async function handler(rawArgs: Record<string, unknown>) {
     );
   }
 
-  const outcome = await dispatchDraft(draft);
+  const outcome = await dispatchDraft(draft, { confirmedByUser: parsed.data.confirm === true });
   if (!outcome.ok) return outcome.response;
   return toolResponse({ sent: true, messageId: outcome.messageId, sentAt: outcome.sentAt });
 }
