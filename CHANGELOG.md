@@ -15,7 +15,9 @@ All notable changes to this project will be documented in this file.
   with a sign-off). The theme is locked to `emailTheme` and the polished
   header uses one fixed colour instead of a random one. All of it lives in
   `settings.houseStyle` (`mailman settings set houseStyle.<field>`,
-  `update_settings`). Pass `houseStyle: false` to `draft_email` for an email
+  `update_settings`). The free-text `structure` and `tone` reach every
+  session's instructions, so they are set from the CLI only, and the
+  greeting words and sign-off accept a few words, not a sentence. Pass `houseStyle: false` to `draft_email` for an email
   without them. Campaigns get the sign-off, theme and colour, and a
   `{{greeting}}` when the author wrote no greeting of their own.
 - **`update_contact`: say how someone is addressed once.** Saves `addressAs`
@@ -27,9 +29,11 @@ All notable changes to this project will be documented in this file.
   does not count as having emailed someone, so autoSend still holds a first
   email to them.
 - **Recipients by name.** `draft_email` accepts "Ramesh" in `to`/`cc`/`bcc` and
-  looks it up in the machine's contacts: one match is used, several return
-  `AMBIGUOUS_RECIPIENT` with the candidates, none returns `RECIPIENT_NOT_FOUND`.
-  Never a guessed address.
+  looks it up among contacts the user has actually emailed: one match is used,
+  several (exact or partial alike) return `AMBIGUOUS_RECIPIENT` with the
+  candidates, none returns `RECIPIENT_NOT_FOUND`. A contact that was only added
+  is offered for confirmation, never picked, so a contact planted through
+  `update_contact` cannot take over a name. Never a guessed address.
 - **Server instructions.** Every Claude account that connects is told that
   contacts and settings are machine-wide, to look people up rather than guess,
   to save "call him Sir" with `update_contact`, and the house style rules.

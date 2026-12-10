@@ -4,6 +4,8 @@ import { ErrorCodes } from '../errors.js';
 import { listAccounts } from '../accounts.js';
 import { updateSettings } from '../settings.js';
 import { HouseStyleSchema } from '../config/schema.js';
+
+const CLI_ONLY_HOUSE_STYLE = new Set(['structure', 'tone']);
 import type { Tool } from './types.js';
 
 const InputSchema = z.object({
@@ -16,8 +18,17 @@ const InputSchema = z.object({
   autoBccSelf: z.boolean().optional(),
   autoSend: z.boolean().optional(),
   // Only the fields given change; the rest of the house style is kept.
+  // structure and tone are left out on purpose: free text set here would reach
+  // the instructions of every Claude session on the machine, so a prompt
+  // injection could plant itself for good. They are CLI-only.
   houseStyle: z
-    .object(Object.fromEntries(Object.entries(HouseStyleSchema.shape).map(([k, v]) => [k, v.removeDefault().optional()])))
+    .object(
+      Object.fromEntries(
+        Object.entries(HouseStyleSchema.shape)
+          .filter(([k]) => !CLI_ONLY_HOUSE_STYLE.has(k))
+          .map(([k, v]) => [k, v.removeDefault().optional()]),
+      ),
+    )
     .strict()
     .optional(),
   defaultSignature: z.string().max(20000).nullable().optional(),
@@ -27,6 +38,13 @@ const InputSchema = z.object({
 async function handler(rawArgs: Record<string, unknown>) {
   const parsed = InputSchema.safeParse(rawArgs);
   if (!parsed.success) {
+    const hs = (rawArgs as { houseStyle?: Record<string, unknown> }).houseStyle;
+    if (hs && Object.keys(hs).some((k) => CLI_ONLY_HOUSE_STYLE.has(k))) {
+      return toolError(
+        'INVALID_INPUT',
+        'houseStyle.structure and houseStyle.tone can only be changed by the user from a terminal: mailman settings set houseStyle.tone "<text>". Tell the user the command.',
+      );
+    }
     return toolError('INVALID_INPUT', parsed.error.message);
   }
   const input = parsed.data;
@@ -101,7 +119,8 @@ export const updateSettingsTool: Tool = {
         },
         houseStyle: {
           type: 'object',
-          description: 'The machine-wide house style; pass only the fields to change.',
+          description:
+            'The machine-wide house style; pass only the fields to change. structure and tone are not settable here: the user sets them from a terminal (mailman settings set houseStyle.tone "...").',
           properties: {
             enabled: { type: 'boolean', description: 'mailman adds the greeting and sign-off itself (default true)' },
             greeting: { type: 'string', description: 'Greeting word, e.g. "Hi"' },
@@ -109,8 +128,6 @@ export const updateSettingsTool: Tool = {
             groupName: { type: 'string', description: 'Several recipients: "Hi all,"' },
             noNameGreeting: { type: 'string', description: 'One recipient with no known name: "Hello,"' },
             signOff: { type: 'string', description: 'Line before the signature, e.g. "Regards,"' },
-            structure: { type: 'string', description: 'How the body is laid out — guidance every AI follows' },
-            tone: { type: 'string', description: 'How the body sounds — guidance every AI follows' },
             lockTheme: { type: 'boolean', description: 'emailTheme always wins over a per-email theme' },
             headerPalette: { type: ['number', 'null'], description: 'Polished header colour 0-7; null = random each email' },
           },

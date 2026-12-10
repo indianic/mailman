@@ -68,18 +68,36 @@ export const AccountsFileSchema = z.object({
  * project asked for it. Every field defaults, so a settings.json written before
  * this existed gets the house style on its next read.
  */
+// Words only: these are printed into every email and into the instructions
+// every Claude session gets, so they must not be able to carry a sentence.
+const greetingWord = z
+  .string()
+  .trim()
+  .min(1)
+  .max(30)
+  .regex(/^[\p{L}][\p{L}'-]*(?: [\p{L}][\p{L}'-]*){0,2}$/u, 'one to three words of letters');
+
 export const HouseStyleSchema = z.object({
   /** Off: the AI writes greeting and sign-off itself, as before 1.13.0. */
   enabled: z.boolean().default(true),
-  greeting: z.string().trim().min(1).max(30).default('Hi'),
+  greeting: greetingWord.default('Hi'),
   /** For a contact saved as tone 'formal'. */
-  formalGreeting: z.string().trim().min(1).max(30).default('Dear'),
+  formalGreeting: greetingWord.default('Dear'),
   /** Several recipients, or one without a usable name in a group: "Hi all,". */
-  groupName: z.string().trim().min(1).max(30).default('all'),
+  groupName: greetingWord.default('all'),
   /** One recipient with no name known: "Hello,". */
-  noNameGreeting: z.string().trim().min(1).max(30).default('Hello'),
+  noNameGreeting: greetingWord.default('Hello'),
   /** Added before the signature, unless the signature already opens with one. */
-  signOff: z.string().trim().min(1).max(40).default('Regards,'),
+  signOff: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .regex(/^[\p{L}][\p{L}'-]*(?: ?[&,]? [\p{L}][\p{L}'-]*){0,4}[,.!]?$/u, 'up to five words, e.g. "Thanks & Regards,"')
+    .default('Regards,'),
+  // structure and tone are free text that reaches every Claude session's
+  // instructions, so they are set from the CLI only — update_settings, which
+  // the model can call, does not accept them (see tools/update-settings.ts).
   /** How the middle of the email is laid out — guidance the AI follows. */
   structure: z
     .string()

@@ -41,21 +41,24 @@ function candidate(c: Contact): NameCandidate {
 }
 
 /**
- * The contacts a name means. Exact full-name or addressAs matches win outright;
- * failing those, contacts whose name holds every word of the query ("Ramesh"
- * matches "Ramesh Shah"). Several contacts for one address count once.
+ * Every contact a name could mean: an exact full name or addressAs, or a name
+ * holding every word of the query ("Ramesh" matches "Ramesh Shah"). One set,
+ * no precedence: an exact match must not outrank a partial one, or a contact
+ * whose name or addressAs was planted through update_contact (a tool the
+ * model can call) would silently take over a name that means someone else.
+ * Several contacts for one address count once.
  */
 export function matchName(query: string, contacts: Contact[]): Contact[] {
   const q = norm(query);
   const qTokens = tokens(query);
   if (qTokens.length === 0) return [];
-  const exact = contacts.filter((c) => (c.name && norm(c.name) === q) || (c.addressAs && norm(c.addressAs) === q));
-  if (exact.length > 0) return dedupe(exact);
-  const partial = contacts.filter((c) => {
-    const words = new Set([...tokens(c.name ?? ''), ...tokens(c.addressAs ?? '')]);
-    return qTokens.every((t) => words.has(t));
-  });
-  return dedupe(partial);
+  return dedupe(
+    contacts.filter((c) => {
+      if ((c.name && norm(c.name) === q) || (c.addressAs && norm(c.addressAs) === q)) return true;
+      const words = new Set([...tokens(c.name ?? ''), ...tokens(c.addressAs ?? '')]);
+      return qTokens.every((t) => words.has(t));
+    }),
+  );
 }
 
 function dedupe(list: Contact[]): Contact[] {
@@ -89,15 +92,27 @@ export function resolveRecipientNames(
           out[field].push(entry);
           continue;
         }
-        const matches = matchName(entry, contacts);
+        // Only people the user has actually emailed resolve by name. A contact
+        // that was only added (add_contact / update_contact, useCount 0) is
+        // offered as a candidate for the user to confirm, never picked.
+        const all = matchName(entry, contacts);
+        const matches = all.filter((c) => c.useCount > 0);
         if (matches.length === 0) {
-          return {
-            ok: false,
-            code: 'RECIPIENT_NOT_FOUND',
-            name: entry,
-            candidates: [],
-            message: `No contact on this machine is called "${entry}". Ask the user for the email address; do not guess one.`,
-          };
+          return all.length > 0
+            ? {
+                ok: false,
+                code: 'AMBIGUOUS_RECIPIENT',
+                name: entry,
+                candidates: all.slice(0, 8).map(candidate),
+                message: `"${entry}" matches only contacts the user has never emailed. Ask the user to confirm the address before using it.`,
+              }
+            : {
+                ok: false,
+                code: 'RECIPIENT_NOT_FOUND',
+                name: entry,
+                candidates: [],
+                message: `No contact on this machine is called "${entry}". Ask the user for the email address; do not guess one.`,
+              };
         }
         if (matches.length > 1) {
           return {
