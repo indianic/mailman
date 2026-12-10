@@ -29,6 +29,10 @@ export const ErrorCodes = {
   CONFIRMATION_REQUIRED: 'CONFIRMATION_REQUIRED',
   VERIFICATION_FAILED: 'VERIFICATION_FAILED',
   DUPLICATE_EMAIL: 'DUPLICATE_EMAIL',
+  /** A recipient given by name matched nobody in the machine's contacts. */
+  RECIPIENT_NOT_FOUND: 'RECIPIENT_NOT_FOUND',
+  /** A recipient given by name matched several contacts — ask the user which. */
+  AMBIGUOUS_RECIPIENT: 'AMBIGUOUS_RECIPIENT',
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];

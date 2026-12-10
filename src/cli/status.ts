@@ -1,6 +1,7 @@
 import { intro, outro } from '@clack/prompts';
 import { collectStatus } from '../status.js';
-import { section, check, detail } from './tree.js';
+import { section, check, detail, fail } from './tree.js';
+import { versionReport } from '../runtime.js';
 
 /**
  * Thin renderer over collectStatus() — the same data the `get_status` MCP
@@ -11,9 +12,14 @@ import { section, check, detail } from './tree.js';
  * follows.
  */
 export async function runStatus(_args: string[]): Promise<void> {
-  const data = await collectStatus();
+  const [data, versions] = await Promise.all([collectStatus(), versionReport()]);
 
   intro('mailman — status');
+
+  section('version');
+  detail(`installed   ${versions.version}`);
+  for (const r of versions.running) detail(`running     ${r.version} in ${r.count} session(s)`);
+  if (versions.warning) fail(versions.warning);
 
   section('accounts');
   if (data.accounts.length === 0) {

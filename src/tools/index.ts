@@ -10,6 +10,7 @@ import { getSettingsTool } from './get-settings.js';
 import { updateSettingsTool } from './update-settings.js';
 import { addContactTool } from './add-contact.js';
 import { removeContactTool } from './remove-contact.js';
+import { updateContactTool } from './update-contact.js';
 import { listContactsTool } from './list-contacts.js';
 import { suggestRecipientsTool } from './suggest-recipients.js';
 import { listRecentEmailsTool } from './list-recent-emails.js';
@@ -21,6 +22,7 @@ import { cancelScheduledTool } from './cancel-scheduled.js';
 import { getStatusTool } from './get-status.js';
 import { getMailboxOverviewTool } from './get-mailbox-overview.js';
 import { listTemplatesTool } from './list-templates.js';
+import { saveTemplateTool, removeTemplateTool } from './save-template.js';
 import { draftCampaignTool } from './draft-campaign.js';
 import { confirmCampaignTool } from './confirm-campaign.js';
 import { campaignStatusTool } from './campaign-status.js';
@@ -32,6 +34,8 @@ import type { Tool } from './types.js';
 export const allTools: Tool[] = [
   draftEmailTool,
   listTemplatesTool,
+  saveTemplateTool,
+  removeTemplateTool,
   confirmSendTool,
   cancelDraftTool,
   draftCampaignTool,
@@ -47,6 +51,7 @@ export const allTools: Tool[] = [
   updateSettingsTool,
   addContactTool,
   removeContactTool,
+  updateContactTool,
   listContactsTool,
   suggestRecipientsTool,
   listRecentEmailsTool,

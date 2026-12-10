@@ -63,7 +63,8 @@ async function handler(rawArgs: Record<string, unknown>) {
 export const suggestRecipientsTool: Tool = {
   definition: {
     name: 'suggest_recipients',
-    description: 'Ranked recipient candidates for a partial name/email.',
+    description:
+      "Ranked recipient candidates for a partial name/email, from this machine's contacts — shared by every Claude account and project, so anyone emailed once from anywhere is found. Each candidate carries the user's saved preferences (addressAs, greeting, tone, language, notes) when there are any: follow them.",
     inputSchema: {
       type: 'object',
       properties: {

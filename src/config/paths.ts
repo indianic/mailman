@@ -49,6 +49,11 @@ export function getDraftsPath(): string {
   return path.join(getConfigDir(), 'drafts.json');
 }
 
+/** The machine's own templates, on top of the built-in catalog — see mail/custom-templates.ts. */
+export function getTemplatesPath(): string {
+  return path.join(getConfigDir(), 'templates.json');
+}
+
 export function getScheduledPath(): string {
   return path.join(getConfigDir(), 'scheduled.json');
 }

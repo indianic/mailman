@@ -33,16 +33,19 @@ email happens where you already work.
 
 - Send **and read** Gmail from your AI in plain English — "send those docs to Kalpesh," "show my last 10 emails"
 - **Ask once and it goes** — "send this to Kalpesh" sends it; no confirm step to forget. A draft with warnings, one you asked to check first, or one to someone you have never emailed waits for your approval. Prefer to approve every email? `mailman settings set autoSend false`
-- **182 message templates** + `list_templates` (FYI, follow-up, meeting, forward/reply and more — a subject prefix + a hint your AI composes from)
+- **One machine, one way of emailing** — contacts, send history, settings, templates and signatures live in one folder that every Claude account and project on the machine shares. Email someone once from any project and every other one finds them by name ("email Ramesh")
+- **House style** — mailman, not whichever AI wrote the body, adds the greeting and sign-off, locks the theme and fixes the header colour, so every email from the machine looks the same. `mailman settings set houseStyle.signOff "Thanks & Regards,"`
+- **Remembers how you address people** — say "call him Sir" once and `update_contact` saves it; every account and project then writes "Hi Ramesh Sir," (also greeting word, formal/friendly, language, notes)
+- **182 message templates** + `list_templates` (FYI, follow-up, meeting, forward/reply and more — a subject prefix + a hint your AI composes from), plus your own with `save_template`, shared machine-wide
 - **Personalised sends** — `draft_campaign` turns one message into N, each addressed to one person by name, nobody seeing anyone else. Refuses to draft rather than send "Hi ,"; resumes a partial run instead of re-sending. `ccFirstOnly`/`bccFirstOnly` copy your manager **once**, not once per recipient
-- **Signatures that render** — plain text or HTML, your choice made by content. Table layout for a photo beside text, and the photo travels *inside* the message (Content-ID) so it shows without a "load images" prompt
+- **Signatures that render** — plain text or HTML, your choice made by content. A machine-wide `defaultSignature` covers any account without its own. Table layout for a photo beside text, and the photo travels *inside* the message (Content-ID) so it shows without a "load images" prompt
 - **Every HTML email carries a plain-text part** — reply quoting, notification previews and screen readers get something readable, not a mangled auto-conversion
 - Attachments (files, folders, `*.pdf` globs), **scheduled sends** via an OS timer, inbox list / read / search, contacts + recipient suggestions
 - Multi-account, machine-bound encrypted credentials (OS keychain), desktop notifications on send
 - **Session reports** — search your past AI coding sessions by project or date, digest one or many, and email the summary. Tool output is dropped and secrets redacted before a word is composed
 - `mailman doctor` verifies your whole environment and every configured account; **`--fix`** prints the exact install command for anything missing, per platform
 - Installs into **Claude Code, Cursor, Gemini CLI, Windsurf, Codex** (`mailman register`) — cross-platform Win/Mac/Linux
-- 29 MCP tools, exposed to your AI over MCP
+- 32 MCP tools, exposed to your AI over MCP. `mailman status` warns when an open session still runs an older version
 
 
 ## Installation

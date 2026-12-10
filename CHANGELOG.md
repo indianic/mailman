@@ -4,6 +4,51 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **House style, the same from every Claude account.** Each account's AI used
+  to write its own greeting and sign-off, so the same request came out
+  differently depending on which account or project sent it. mailman now
+  removes the greeting and sign-off the AI wrote and adds the house ones
+  itself: "Hi Ramesh Sir," built from the recipient's saved preferences, and
+  "Regards," before the signature (skipped when the signature already opens
+  with a sign-off). The theme is locked to `emailTheme` and the polished
+  header uses one fixed colour instead of a random one. All of it lives in
+  `settings.houseStyle` (`mailman settings set houseStyle.<field>`,
+  `update_settings`). Pass `houseStyle: false` to `draft_email` for an email
+  without them. Campaigns get the sign-off, theme and colour, and a
+  `{{greeting}}` when the author wrote no greeting of their own.
+- **`update_contact`: say how someone is addressed once.** Saves `addressAs`
+  ("Sir", "Ramesh Sir"), `greeting`, `tone` (formal/friendly), `language` and
+  `notes` on the contact. `draft_email` builds the greeting from them;
+  `suggest_recipients` and `list_contacts` return them, and `draft_email`
+  echoes the ones it cannot apply itself (language, notes) in the preview. In
+  campaigns a saved `addressAs` fills `{{first_name}}`. Saving a preference
+  does not count as having emailed someone, so autoSend still holds a first
+  email to them.
+- **Recipients by name.** `draft_email` accepts "Ramesh" in `to`/`cc`/`bcc` and
+  looks it up in the machine's contacts: one match is used, several return
+  `AMBIGUOUS_RECIPIENT` with the candidates, none returns `RECIPIENT_NOT_FOUND`.
+  Never a guessed address.
+- **Server instructions.** Every Claude account that connects is told that
+  contacts and settings are machine-wide, to look people up rather than guess,
+  to save "call him Sir" with `update_contact`, and the house style rules.
+- **Templates managed per machine.** `save_template` adds a template (or
+  replaces a built-in) in `templates.json`; `remove_template` deletes one or
+  hides a built-in. `list_templates` and `draft_email` use the machine catalog,
+  and `list_templates` also returns the house style rules.
+- **Machine-wide default signature** (`defaultSignature`), used by any account
+  that has no signature of its own.
+- **Running versions.** Each mailman server records its version while it runs.
+  `get_status` and `mailman status` list the versions running on the machine
+  and warn when an open session still runs an older one; `mailman update` names
+  the sessions to restart.
+
+### Changed
+
+- Contacts keep fields they do not know when they are saved, so a newer
+  mailman's contact data survives an older session recording a send.
+
 ## [1.12.1] - 2026-12-02
 
 ### Security

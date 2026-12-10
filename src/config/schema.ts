@@ -62,6 +62,70 @@ export const AccountsFileSchema = z.object({
   accounts: z.array(AccountSchema),
 });
 
+/**
+ * The machine-wide house style (see mail/house-style.ts): one greeting,
+ * sign-off, structure and look for every email, whichever Claude account or
+ * project asked for it. Every field defaults, so a settings.json written before
+ * this existed gets the house style on its next read.
+ */
+export const HouseStyleSchema = z.object({
+  /** Off: the AI writes greeting and sign-off itself, as before 1.13.0. */
+  enabled: z.boolean().default(true),
+  greeting: z.string().trim().min(1).max(30).default('Hi'),
+  /** For a contact saved as tone 'formal'. */
+  formalGreeting: z.string().trim().min(1).max(30).default('Dear'),
+  /** Several recipients, or one without a usable name in a group: "Hi all,". */
+  groupName: z.string().trim().min(1).max(30).default('all'),
+  /** One recipient with no name known: "Hello,". */
+  noNameGreeting: z.string().trim().min(1).max(30).default('Hello'),
+  /** Added before the signature, unless the signature already opens with one. */
+  signOff: z.string().trim().min(1).max(40).default('Regards,'),
+  /** How the middle of the email is laid out — guidance the AI follows. */
+  structure: z
+    .string()
+    .trim()
+    .min(1)
+    .max(600)
+    .default(
+      'Open with the point in one or two sentences. Put details in short paragraphs or a bulleted list. End with one clear next step or ask. In HTML use <p>, <ul>/<li> and <strong>; never Markdown.',
+    ),
+  tone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .default('Professional and warm. Plain words, short sentences, no emojis, no filler such as "I hope this email finds you well".'),
+  /** True: the HTML theme is always settings.emailTheme; a per-call theme is ignored. */
+  lockTheme: z.boolean().default(true),
+  /** Polished theme header colour: an index into compose.ts's HEADER_PALETTES, or null for a random one per email. */
+  headerPalette: z.number().int().min(0).max(7).nullable().default(0),
+});
+
+export type HouseStyle = z.infer<typeof HouseStyleSchema>;
+
+/** A template saved on this machine (templates.json): same shape as a built-in hint template. */
+export const CustomTemplateSchema = z
+  .object({
+    key: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'lowercase letters, digits and dashes'),
+    category: z.string().trim().toLowerCase().min(1).max(40).default('custom'),
+    subjectPrefix: z.string().trim().max(60).default(''),
+    hint: z.string().trim().min(1).max(1000),
+  })
+  .passthrough();
+
+export const TemplatesFileSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    templates: z.array(CustomTemplateSchema),
+    /** Built-in keys removed on this machine; list_templates and draft_email no longer offer them. */
+    hidden: z.array(z.string()).default([]),
+  })
+  .passthrough();
+
+export type CustomTemplate = z.infer<typeof CustomTemplateSchema>;
+export type TemplatesFile = z.infer<typeof TemplatesFileSchema>;
+export const DEFAULT_TEMPLATES_FILE: TemplatesFile = { schemaVersion: 1, templates: [], hidden: [] };
+
 export const SettingsFileSchema = z.object({
   schemaVersion: z.literal(1),
   defaultAccount: z.string().nullable(),
@@ -108,6 +172,12 @@ export const SettingsFileSchema = z.object({
   // again, so a value the user sets afterwards — autoSend false, a short TTL —
   // sticks.
   defaultsRevision: z.number().int().nonnegative().default(1),
+  houseStyle: HouseStyleSchema.default({}),
+  // The machine-wide signature, used by any account that has none of its own,
+  // so no email from this machine goes out unsigned. An account's own
+  // signature still wins. Same text/html rules as an account signature.
+  defaultSignature: z.string().max(20000).optional(),
+  defaultSignatureType: z.enum(['text', 'html']).optional(),
 });
 
 export type Account = z.infer<typeof AccountSchema>;
@@ -130,18 +200,45 @@ export const DEFAULT_SETTINGS_FILE: SettingsFile = {
   autoBccSelf: false,
   autoSend: true,
   defaultsRevision: 2,
+  houseStyle: HouseStyleSchema.parse({}),
 };
 
 // "google-contacts" is never stored here — it's fetched live from the
 // People API per suggest_recipients/list_contacts call, never cached to
 // disk. Only what mailman itself learned locally lives in this file.
-export const ContactSchema = z.object({
-  email: z.string().email(),
-  name: z.string().optional(),
-  source: z.enum(['manual', 'recents']),
-  useCount: z.number().int().nonnegative(),
-  lastUsedAt: z.string().nullable(),
-});
+/**
+ * How the user wants one person written to, saved once and applied by every
+ * Claude account and project on the machine (contacts.json is machine-wide).
+ * All optional: a contact nobody has said anything about keeps none.
+ */
+export const ContactPreferenceFields = {
+  /** The words after the greeting: "Sir", "Ramesh Sir", "Mr. Shah". Replaces the first name. */
+  addressAs: z.string().trim().min(1).max(60).optional(),
+  /** The greeting word for this person: "Dear", "Respected". Replaces the house style's. */
+  greeting: z.string().trim().min(1).max(30).optional(),
+  /** 'formal' uses the house style's formal greeting ("Dear") when no greeting is saved. */
+  tone: z.enum(['formal', 'friendly']).optional(),
+  /** The language to write to them in, e.g. "English", "Hindi". */
+  language: z.string().trim().min(1).max(40).optional(),
+  /** Anything else to keep in mind when writing to them. */
+  notes: z.string().trim().min(1).max(500).optional(),
+};
+
+export const CONTACT_PREFERENCE_KEYS = Object.keys(ContactPreferenceFields) as Array<keyof typeof ContactPreferenceFields>;
+
+// passthrough: a field added by a later version survives a write by this one.
+// Without it, an older mailman still running in another session strips every
+// field it does not know the next time it records a send.
+export const ContactSchema = z
+  .object({
+    email: z.string().email(),
+    name: z.string().optional(),
+    source: z.enum(['manual', 'recents']),
+    useCount: z.number().int().nonnegative(),
+    lastUsedAt: z.string().nullable(),
+    ...ContactPreferenceFields,
+  })
+  .passthrough();
 
 export const ContactsFileSchema = z.object({
   schemaVersion: z.literal(1),

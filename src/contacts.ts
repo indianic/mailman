@@ -1,6 +1,28 @@
 import { getContactsPath } from './config/paths.js';
 import { readJsonFile, updateJsonFile } from './config/store.js';
-import { ContactsFileSchema, DEFAULT_CONTACTS_FILE, type Contact } from './config/schema.js';
+import {
+  ContactsFileSchema,
+  DEFAULT_CONTACTS_FILE,
+  CONTACT_PREFERENCE_KEYS,
+  type Contact,
+} from './config/schema.js';
+
+/** The saved "how to write to this person" fields of a contact. */
+export type ContactPreferences = Partial<Pick<Contact, (typeof CONTACT_PREFERENCE_KEYS)[number]>>;
+
+/** Only the preference fields that are set, so a response never carries a row of nulls. */
+export function preferencesOf(contact: Partial<Contact>): ContactPreferences {
+  const prefs: Record<string, unknown> = {};
+  for (const key of CONTACT_PREFERENCE_KEYS) {
+    if (contact[key] !== undefined) prefs[key] = contact[key];
+  }
+  return prefs as ContactPreferences;
+}
+
+/** One contact by address, case-insensitively; undefined when unknown or unreadable. */
+export async function findContact(email: string): Promise<Contact | undefined> {
+  return findByEmail(await listContacts(), email);
+}
 
 export function listContacts(): Promise<Contact[]> {
   return readJsonFile(getContactsPath(), ContactsFileSchema, DEFAULT_CONTACTS_FILE).then((f) => f.contacts);
@@ -72,6 +94,37 @@ export async function addContact(email: string, name?: string): Promise<void> {
   });
 }
 
+/**
+ * Set or clear a contact's name and preferences, creating the contact when it
+ * is new. `null` clears a field; a field left out is kept. A contact created
+ * here is 'manual' with useCount 0, so it is not someone the user has emailed
+ * before: saving a preference never lets autoSend skip its new-recipient hold.
+ */
+export async function saveContact(
+  email: string,
+  changes: { name?: string | null } & { [K in keyof ContactPreferences]?: ContactPreferences[K] | null },
+): Promise<Contact> {
+  let saved: Contact | undefined;
+  await updateJsonFile(getContactsPath(), ContactsFileSchema, DEFAULT_CONTACTS_FILE, (current) => {
+    const existing = findByEmail(current.contacts, email);
+    const base: Contact = existing ?? { email, source: 'manual', useCount: 0, lastUsedAt: null };
+    const next: Record<string, unknown> = { ...base };
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === undefined) continue;
+      if (value === null) delete next[key];
+      else next[key] = value;
+    }
+    saved = next as Contact;
+    return {
+      ...current,
+      contacts: existing
+        ? current.contacts.map((c) => (c === existing ? saved! : c))
+        : [...current.contacts, saved],
+    };
+  });
+  return saved!;
+}
+
 /** Idempotent — removing an email that isn't there is a no-op, not an error. */
 export async function removeContact(email: string): Promise<void> {
   await updateJsonFile(getContactsPath(), ContactsFileSchema, DEFAULT_CONTACTS_FILE, (current) => ({
@@ -118,10 +171,20 @@ export interface SuggestionEntry {
   source: 'recents' | 'manual' | 'google-contacts';
   useCount?: number;
   lastUsedAt?: string;
+  /** How the user wants this person written to — present only when something is saved. */
+  preferences?: ContactPreferences;
 }
 
 function toSuggestionEntry(c: Contact): SuggestionEntry {
-  return { email: c.email, name: c.name, source: c.source, useCount: c.useCount, lastUsedAt: c.lastUsedAt ?? undefined };
+  const preferences = preferencesOf(c);
+  return {
+    email: c.email,
+    name: c.name,
+    source: c.source,
+    useCount: c.useCount,
+    lastUsedAt: c.lastUsedAt ?? undefined,
+    ...(Object.keys(preferences).length > 0 ? { preferences } : {}),
+  };
 }
 
 /**

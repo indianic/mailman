@@ -274,8 +274,9 @@ flowchart TD
 
 | Tool | Purpose |
 |---|---|
-| `draft_email` | Prepare a send + preview (does not send); supports `template`, `theme`, and `fwd`/`reply` quoting |
-| `list_templates` | Browse message templates (subject prefix + composition hint); `category`/`search`/`all` |
+| `draft_email` | Compose a send (sends at once with `autoSend`); supports `template`, `theme`, `fwd`/`reply` quoting, recipients by name, and the house style |
+| `list_templates` | Browse the machine's templates (subject prefix + composition hint) and the house style rules; `category`/`search`/`all` |
+| `save_template` / `remove_template` | Add, replace, delete or hide a template for the whole machine |
 | `confirm_send` | Send the drafted email (only tool that sends) |
 | `cancel_draft` | Discard a pending draft |
 | `draft_campaign` | Prepare a personalised merge — N messages, one per recipient, with `{{name}}` placeholders (does not send) |
@@ -289,16 +290,41 @@ flowchart TD
 | `search_emails` | Search a folder / all mail |
 | `get_mailbox_overview` | Sent + inbox + counts in one call |
 | `suggest_recipients` | Ranked address suggestions for a name |
-| `list_contacts` / `add_contact` / `remove_contact` | Address book |
+| `list_contacts` / `add_contact` / `remove_contact` | Address book (machine-wide) |
+| `update_contact` | Save how a person is written to: `addressAs` ("Sir"), `greeting`, `tone`, `language`, `notes` |
 | `preview_attachments` | What files a path/glob/dir would attach |
 | `list_accounts` / `configure_account` / `update_account_profile` / `remove_account` | Account management |
-| `get_settings` / `update_settings` | Global settings (incl. `autoBccSelf`, `autoSend`) |
-| `get_status` | Configured state (accounts, security, activity) |
+| `get_settings` / `update_settings` | Machine-wide settings (incl. `autoBccSelf`, `autoSend`, `houseStyle`, `defaultSignature`) |
+| `get_status` | Configured state (versions running, accounts, security, activity) |
+
+### One machine, one house style
+
+Everything mailman keeps lives in one config folder per machine
+(`~/Library/Application Support/mcp-mailman` on macOS): contacts, send history,
+settings, templates, signatures. Every Claude account and project on the
+machine runs mailman against that folder, so they share all of it.
+
+- **House style** (`settings.houseStyle`). mailman removes any greeting or
+  sign-off the AI wrote and adds the house ones: the greeting from the To
+  recipients' saved preferences ("Hi Ramesh Sir,", "Dear Anil,", "Hi Priya and
+  Ankit,", "Hi all,"), the sign-off ("Regards,") before the signature unless
+  the signature already opens with one. `lockTheme` keeps every HTML email on
+  `emailTheme`; `headerPalette` fixes the polished header colour. `structure`
+  and `tone` are guidance sent to every AI in the server instructions and
+  `list_templates`.
+- **Contact preferences** (`update_contact`): `addressAs`, `greeting`, `tone`,
+  `language`, `notes`. Said once, used everywhere.
+- **Recipients by name**: `draft_email` resolves "Ramesh" from contacts, or
+  asks (`AMBIGUOUS_RECIPIENT`, `RECIPIENT_NOT_FOUND`). Never guesses.
+- **Templates** (`templates.json`): your own beside the built-ins.
+- **Default signature**: for accounts without their own.
+- **Versions**: `mailman status` / `get_status` warn when an open session
+  still runs an older mailman.
 
 ### Signatures
 
-The per-account signature is appended at draft time, so the preview you approve
-is what goes out.
+The per-account signature (or the machine's `defaultSignature` when the account
+has none) is appended at draft time, so the preview you approve is what goes out.
 
 - **Plain text or HTML, decided by content — or declared.** Paste the signature
   your mail client gave you and its `<br>`/`<i>`/`<a href>` render as written; a

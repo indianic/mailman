@@ -13,6 +13,8 @@ async function handler() {
     emailTheme: settings.emailTheme,
     autoBccSelf: settings.autoBccSelf,
     autoSend: settings.autoSend,
+    houseStyle: settings.houseStyle,
+    defaultSignature: settings.defaultSignature ?? null,
   });
 }
 
@@ -20,7 +22,7 @@ export const getSettingsTool: Tool = {
   definition: {
     name: 'get_settings',
     description:
-      'Return current global settings — defaultAccount, draftTtlMinutes, alwaysConfirm, defaultBodyType, emailTheme, desktopNotifications, autoBccSelf and autoSend. Read this before assuming a default; change them with update_settings.',
+      'Return the machine-wide settings — defaultAccount, draftTtlMinutes, alwaysConfirm, defaultBodyType, emailTheme, desktopNotifications, autoBccSelf, autoSend, houseStyle and defaultSignature. Read this before assuming a default; change them with update_settings.',
     inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
   },
   handler,

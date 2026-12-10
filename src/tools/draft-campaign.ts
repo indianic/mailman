@@ -2,12 +2,14 @@ import { z } from 'zod';
 import { toolResponse, toolError } from '../response.js';
 import { ErrorCodes } from '../errors.js';
 import { resolveAccount, AccountResolutionError } from '../accounts.js';
-import { getSettings } from '../settings.js';
+import { getSettings, signatureFor } from '../settings.js';
+import { applyHouseStyle, buildGreeting, signatureHasSignOff, stripGreeting } from '../mail/house-style.js';
 import { listContacts } from '../contacts.js';
 import { resolveAttachments } from './resolve-attachments.js';
 import { formatFromAddress, appendSignature, wrapEmail } from '../mail/compose.js';
 import { parseRecipientEntries, parseRecipientList } from '../mail/recipients.js';
-import { getTemplate, applySubjectPrefix } from '../mail/templates.js';
+import { applySubjectPrefix } from '../mail/templates.js';
+import { findTemplate } from '../mail/custom-templates.js';
 import { createCampaign } from '../campaigns/store.js';
 import { DEFAULT_MAX_ATTEMPTS, DEFAULT_THROTTLE_PER_MINUTE } from '../campaigns/dispatch.js';
 import {
@@ -77,6 +79,7 @@ interface ResolvedRecipient {
 function normalizeRecipients(
   input: z.infer<typeof InputSchema>['recipients'],
   contactNames: Map<string, string>,
+  contactAddressAs: Map<string, string> = new Map(),
 ): { ok: true; recipients: ResolvedRecipient[] } | { ok: false; message: string } {
   const items = typeof input === 'string' ? [input] : input;
   const recipients: ResolvedRecipient[] = [];
@@ -94,7 +97,12 @@ function normalizeRecipients(
       // An inline "Name <addr>" beats the address book: the caller typed it for
       // this campaign, and it is the fresher of the two.
       email: address,
-      vars: deriveVars(address, inlineName ?? contactNames.get(key), vars),
+      vars: deriveVars(
+        address,
+        inlineName ?? contactNames.get(key),
+        vars,
+        inlineName === undefined ? contactAddressAs.get(key) : undefined,
+      ),
     });
   };
 
@@ -178,7 +186,7 @@ async function handler(rawArgs: Record<string, unknown>) {
     throw err;
   }
 
-  const template = input.template ? getTemplate(input.template) : undefined;
+  const template = input.template ? await findTemplate(input.template) : undefined;
   if (input.template && !template) {
     return toolError('INVALID_INPUT', `Unknown template "${input.template}". Call list_templates to see available keys.`);
   }
@@ -211,8 +219,12 @@ async function handler(rawArgs: Record<string, unknown>) {
   for (const c of contacts) {
     if (c.name?.trim()) contactNames.set(c.email.toLowerCase(), c.name.trim());
   }
+  const contactAddressAs = new Map<string, string>();
+  for (const c of contacts) {
+    if (c.addressAs?.trim()) contactAddressAs.set(c.email.toLowerCase(), c.addressAs.trim());
+  }
 
-  const normalized = normalizeRecipients(input.recipients, contactNames);
+  const normalized = normalizeRecipients(input.recipients, contactNames, contactAddressAs);
   if (!normalized.ok) {
     return toolError('INVALID_INPUT', normalized.message);
   }
@@ -222,8 +234,34 @@ async function handler(rawArgs: Record<string, unknown>) {
 
   const settings = await getSettings();
   const bodyType = input.bodyType ?? settings.defaultBodyType;
-  const theme = input.theme ?? settings.emailTheme;
+  const style = settings.houseStyle;
+  const theme = style.enabled && style.lockTheme ? settings.emailTheme : (input.theme ?? settings.emailTheme);
   const polished = bodyType === 'html' && theme === 'polished';
+  const { signature, signatureType } = signatureFor(account, settings);
+
+  // House style: the house sign-off, and — when the author wrote no greeting —
+  // a {{greeting}} built from each recipient's saved contact preferences,
+  // frozen into their vars like any other merge field. A greeting the author
+  // did write ("Hi {{first_name}},") is kept: a campaign is personalised on
+  // purpose and reviewed sample by sample, and its fallback rules live there.
+  let body = input.body;
+  if (style.enabled) {
+    const ownGreeting = Boolean(stripGreeting(input.body, bodyType).removed);
+    const contactByEmail = new Map(contacts.map((c) => [c.email.toLowerCase(), c]));
+    for (const r of normalized.recipients) {
+      if (r.vars.greeting) continue;
+      r.vars.greeting = buildGreeting(
+        [{ email: r.email, displayName: r.vars.name, contact: contactByEmail.get(r.email.toLowerCase()) }],
+        style,
+      );
+    }
+    body = applyHouseStyle({
+      body: input.body,
+      bodyType,
+      greeting: ownGreeting ? undefined : '{{greeting}}',
+      signOff: signatureHasSignOff(signature, signatureType) ? undefined : style.signOff,
+    }).body;
+  }
 
   const subjectTemplate = template
     ? applySubjectPrefix(template.subjectPrefix, input.subject ?? '')
@@ -235,15 +273,16 @@ async function handler(rawArgs: Record<string, unknown>) {
   // Compose exactly as draft_email would, then freeze it. Rendering happens
   // per recipient at send time against this composed string, so what the
   // reviewer approves and what leaves the machine are the same object.
-  const signed = appendSignature(input.body, account.signature, bodyType, account.signatureType);
-  const bodyTemplate = bodyType === 'html' ? wrapEmail(signed, theme, subjectTemplate) : signed;
+  const signed = appendSignature(body, signature, bodyType, signatureType);
+  const bodyTemplate =
+    bodyType === 'html' ? wrapEmail(signed, theme, subjectTemplate, style.enabled ? style.headerPalette : null) : signed;
 
   // Plan every recipient before persisting anything, so an unresolvable token
   // means no campaign exists at all rather than a broken one sitting on disk.
   const plans: RecipientPlan[] = normalized.recipients.map((r, seq) => {
     const subject = renderTemplate(subjectTemplate, r.vars, 'text');
     const wire = renderTemplate(bodyTemplate, r.vars, bodyType);
-    const preview = renderTemplate(input.body, r.vars, bodyType);
+    const preview = renderTemplate(body, r.vars, bodyType);
     return {
       seq,
       email: r.email,

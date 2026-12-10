@@ -28,6 +28,8 @@ async function seed() {
   await addContact('yash@example.com', 'Yash Suryawanshi');
   await addContact('brinda@example.com', 'Brinda');
   await addContact('chetan@example.com'); // deliberately nameless
+  // These tests pin the merge mechanics; the house style has its own tests (house-style.test.ts).
+  await updateSettings((s) => ({ ...s, houseStyle: { ...s.houseStyle, enabled: false } }));
 }
 
 const draft = (args: Record<string, unknown>) => draftCampaignTool.handler(args);

@@ -5,6 +5,7 @@ import { section, detail, fail } from './tree.js';
 import { getPackageName, getPackageVersion } from '../version.js';
 import { detectPackageManager, installGlobalCommand } from './pkg-manager.js';
 import { repinTicker } from '../scheduler/ticker-install.js';
+import { versionReport } from '../runtime.js';
 
 const execFileAsync = promisify(execFile);
 const PKG = getPackageName();
@@ -61,5 +62,12 @@ export async function runUpdate(_args: string[]): Promise<void> {
     fail(`The scheduled-send ticker still runs ${current}: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  outro(`Updated ${current} → ${latest}. Restart any running AI tools so their MCP server picks it up.`);
+  // Sessions started before this update keep the old code until they restart.
+  try {
+    const stale = (await versionReport(latest)).running.filter((r) => r.version !== latest);
+    for (const r of stale) detail(`restart     ${r.count} session(s) still running ${r.version}`);
+  } catch {
+    // informational only
+  }
+  outro(`Updated ${current} → ${latest}. Restart every open Claude session (all accounts) so they all run ${latest}.`);
 }

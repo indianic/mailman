@@ -80,13 +80,18 @@ export function deriveVars(
   email: string,
   contactName: string | undefined,
   overrides: Record<string, string> = {},
+  addressAs?: string,
 ): Record<string, string> {
   const vars: Record<string, string> = { email };
 
   const name = (overrides.name ?? contactName ?? '').trim();
   if (name) vars.name = name;
 
-  const firstName = (overrides.first_name ?? name.split(/\s+/)[0] ?? '').trim();
+  // A saved "how to address them" (contact addressAs: "Ramesh Sir") is what the
+  // user wants after "Hi", so it fills {{first_name}} — unless the name came
+  // from this campaign's own vars, which are the fresher choice.
+  const saved = overrides.name === undefined ? addressAs?.trim() : undefined;
+  const firstName = (overrides.first_name ?? (saved || name.split(/\s+/)[0]) ?? '').trim();
   if (firstName) vars.first_name = firstName;
 
   // Caller-supplied vars win outright, including any custom token the

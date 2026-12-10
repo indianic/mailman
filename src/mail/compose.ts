@@ -609,9 +609,15 @@ const SERIF = "Georgia,'Times New Roman',serif";
  * `subject` may contain campaign {{tokens}}; escaping leaves them intact and
  * the per-recipient render fills them in like any other body text.
  */
-export function wrapPolished(html: string, opts: { subject?: string } = {}): string {
+export function wrapPolished(html: string, opts: { subject?: string; palette?: number | null } = {}): string {
   const year = new Date().getFullYear();
-  const [from, via, to] = HEADER_PALETTES[Math.floor(Math.random() * HEADER_PALETTES.length)];
+  // A fixed palette (settings.houseStyle.headerPalette) makes every email on the
+  // machine look the same; null/undefined keeps the random pick.
+  const index =
+    opts.palette !== undefined && opts.palette !== null && HEADER_PALETTES[opts.palette]
+      ? opts.palette
+      : Math.floor(Math.random() * HEADER_PALETTES.length);
+  const [from, via, to] = HEADER_PALETTES[index];
   const fill = `background-color:${from};background-image:linear-gradient(135deg,${from} 0%,${via} 55%,${to} 100%)`;
   const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const subject = opts.subject?.trim();
@@ -658,6 +664,11 @@ export function wrapPolished(html: string, opts: { subject?: string } = {}): str
 }
 
 /** The shell for a theme — the one place draft_email and draft_campaign pick it. */
-export function wrapEmail(html: string, theme: 'plain' | 'polished', subject?: string): string {
-  return theme === 'polished' ? wrapPolished(html, { subject }) : wrapPlain(html);
+export function wrapEmail(
+  html: string,
+  theme: 'plain' | 'polished',
+  subject?: string,
+  palette?: number | null,
+): string {
+  return theme === 'polished' ? wrapPolished(html, { subject, palette }) : wrapPlain(html);
 }

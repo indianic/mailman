@@ -14,7 +14,7 @@ export interface ParsedRecipients {
  * quoted display name (`"Example, Alice" <alice@example.com>`) or inside the angle
  * brackets of an addr-spec.
  */
-function splitEntries(value: string): string[] {
+export function splitEntries(value: string): string[] {
   const entries: string[] = [];
   let current = '';
   let inQuotes = false;

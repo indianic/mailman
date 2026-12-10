@@ -11,12 +11,17 @@ import { allTools } from './tools/index.js';
 import { appendActivity, extractAuditMetadata } from './audit.js';
 import { debugLog } from './logging.js';
 import { getPackageVersion } from './version.js';
+import { loadInstructions } from './instructions.js';
+import { registerServer } from './runtime.js';
 
 // Version read from package.json (see version.ts) — never a literal; a
 // hardcoded '0.1.0' here once survived five releases unnoticed. `name` stays
 // 'mcp-mailman' deliberately — it's the MCP protocol identifier hosts may key
 // state on, not a user-facing command name.
-const server = new Server({ name: 'mcp-mailman', version: getPackageVersion() }, { capabilities: { tools: {} } });
+const server = new Server(
+  { name: 'mcp-mailman', version: getPackageVersion() },
+  { capabilities: { tools: {} }, instructions: await loadInstructions() },
+);
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: allTools.map((t) => t.definition),
@@ -74,5 +79,6 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 
+await registerServer();
 await server.connect(new StdioServerTransport());
 process.stderr.write(`[mcp-mailman] connected — ${allTools.length} tools available\n`);

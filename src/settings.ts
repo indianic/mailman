@@ -44,3 +44,19 @@ export function updateSettings(mutator: (current: SettingsFile) => SettingsFile)
     mutator(migrateDefaults(current)),
   );
 }
+
+/**
+ * The signature an account sends with: its own, else the machine-wide
+ * settings.defaultSignature. One place, so draft_email and draft_campaign can
+ * never disagree about whether an email is signed.
+ */
+export function signatureFor(
+  account: { signature?: string; signatureType?: 'text' | 'html' },
+  settings: Pick<SettingsFile, 'defaultSignature' | 'defaultSignatureType'>,
+): { signature?: string; signatureType?: 'text' | 'html'; fromDefault: boolean } {
+  if (account.signature) return { signature: account.signature, signatureType: account.signatureType, fromDefault: false };
+  if (settings.defaultSignature) {
+    return { signature: settings.defaultSignature, signatureType: settings.defaultSignatureType, fromDefault: true };
+  }
+  return { fromDefault: false };
+}
