@@ -325,3 +325,28 @@ test('#6 `mailman update` does not install a ticker that was never installed', a
     assert.equal(await s.crontab(), USER_CRONTAB);
   });
 });
+
+test('T-032 `mailman update` upgrades its own install with that install\'s npm, not the npm on PATH', async () => {
+  await withStubs(async (s) => {
+    // A Homebrew-like prefix holding this mailman, with its own npm that logs as "own-npm".
+    const prefix = path.join(s.stubDir, 'brew');
+    const dir = path.join(prefix, 'lib', 'node_modules', ...PKG.split('/'));
+    await fs.mkdir(path.join(dir, 'bin'), { recursive: true });
+    await fs.mkdir(path.join(prefix, 'bin'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ name: PKG, version: '1.0.0' }));
+    await fs.writeFile(path.join(dir, 'bin', 'mcp-mailman.js'), '');
+    await fs.writeFile(path.join(prefix, 'bin', 'npm'), `#!/bin/sh\necho "own-npm $*" >> '${s.stubDir}/calls.log'\nexit 0\n`, { mode: 0o755 });
+
+    process.env.MAILMAN_INSTALL_PREFIXES = prefix;
+    const savedArgv = process.argv[1];
+    process.argv[1] = path.join(dir, 'bin', 'mcp-mailman.js');
+    try {
+      await asPlatform('linux', () => runUpdate([]));
+    } finally {
+      process.argv[1] = savedArgv;
+    }
+    const calls = await s.calls();
+    assert.ok(calls.includes(`own-npm install -g ${PKG}@9.9.9`), calls.join('\n'));
+    assert.ok(!calls.includes(`npm install -g ${PKG}@9.9.9`), 'the PATH npm (another Node) must not install a second copy');
+  });
+});

@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`mailman update` no longer installs a second copy.** It ran whichever
+  `npm` came first on PATH; with nvm loaded that is nvm's, so updating the
+  Homebrew install put a new copy under nvm instead. It now upgrades the
+  install it runs from with that install's own npm.
+
 ## [1.14.2] - 2026-12-10
 
 ### Fixed

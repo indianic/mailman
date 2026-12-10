@@ -86,10 +86,22 @@ export async function runUpdate(_args: string[]): Promise<void> {
   }
 
   const pm = detectPackageManager();
-  const { cmd, args } = installGlobalCommand(pm, `${PKG}@${latest}`);
+  const global = installGlobalCommand(pm, `${PKG}@${latest}`);
+  // Update this install with the npm that owns it. The `npm` on PATH may
+  // belong to another Node (nvm loads lazily and goes first), and would put a
+  // second copy there instead of upgrading this one.
+  const ownNpm = pm === 'npm' && self?.npm ? self.npm : undefined;
+  const cmd = ownNpm ?? global.cmd;
+  const args = global.args;
   detail(`via         ${cmd}`);
   try {
-    await execFileAsync(cmd, args);
+    await execFileAsync(
+      cmd,
+      args,
+      ownNpm && self
+        ? { env: { ...process.env, PATH: `${path.join(self.prefix, 'bin')}${path.delimiter}${process.env.PATH ?? ''}` } }
+        : {},
+    );
   } catch (err) {
     fail(`${cmd} ${args.join(' ')} failed: ${err instanceof Error ? err.message : String(err)}`);
     outro(`Update failed — try manually: ${cmd} ${args.join(' ')}`);
