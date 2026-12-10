@@ -1,4 +1,4 @@
-import { intro, outro } from '@clack/prompts';
+import { intro, outro, spinner } from '@clack/prompts';
 import { listContacts, addContact, removeContact, learnFromSent } from '../contacts.js';
 import { resolveAccount, listAccounts, AccountResolutionError } from '../accounts.js';
 import { getProvider } from '../mail/get-provider.js';
@@ -87,14 +87,28 @@ export async function runContactsSync(args: string[]): Promise<void> {
     fail(err instanceof AccountResolutionError ? err.message : String(err));
     process.exit(1);
   }
-  const provider = await getProvider(account);
+  // Reading a few hundred messages takes a minute or two; without a live line
+  // it looks hung (it did, to the first person who ran it).
+  const s = spinner();
+  s.start(`Connecting to ${account.alias}…`);
   const messages: Array<{ to: string[] }> = [];
-  let pageToken: string | undefined;
-  do {
-    const page = await provider.list({ folder: 'sent', limit: Math.min(50, limit - messages.length), pageToken });
-    messages.push(...page.items);
-    pageToken = page.nextPageToken;
-  } while (pageToken && messages.length < limit);
+  try {
+    const provider = await getProvider(account);
+    let pageToken: string | undefined;
+    do {
+      s.message(`Reading Sent folder… ${messages.length} / ${limit} messages`);
+      const page = await provider.list({ folder: 'sent', limit: Math.min(50, limit - messages.length), pageToken });
+      messages.push(...page.items);
+      pageToken = page.nextPageToken;
+    } while (pageToken && messages.length < limit);
+  } catch (err) {
+    s.stop(`Stopped after ${messages.length} message(s)`, 1);
+    fail(`Could not read the Sent folder: ${err instanceof Error ? err.message : String(err)}`);
+    outro('Nothing was changed. Check the account with `mailman doctor`.');
+    process.exitCode = 1;
+    return;
+  }
+  s.stop(`Read ${messages.length} sent message(s)`);
 
   const own = new Set((await listAccounts()).map((a) => a.email.toLowerCase()));
   const people = recipientsFromSent(messages, own);
@@ -107,7 +121,7 @@ export async function runContactsSync(args: string[]): Promise<void> {
   detail(`contacts added    ${added}`);
   outro(
     added > 0
-      ? 'Done. New contacts are findable by name from every project; the first email to each still waits for your approval.'
+      ? 'Done. New contacts are offered from every project when you name them (you confirm each the first time), and the first email to each still waits for your approval.'
       : 'Done.',
   );
 }
