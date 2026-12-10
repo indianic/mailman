@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-10
+
 ### Added
 
 - **Names are recorded with each send.** A send used to save only the
