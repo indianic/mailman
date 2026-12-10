@@ -29,6 +29,7 @@ const MANAGED_ENV = [
   'MAILMAN_MASTER_PASSPHRASE',
   'MAILMAN_MASTER_KEY',
   'MAILMAN_MASTER_KEY_FILE',
+  'MAILMAN_INSTALL_PREFIXES',
 ] as const;
 
 export const TEST_PASSPHRASE = 'test-suite master passphrase';
@@ -56,6 +57,9 @@ export async function withIsolatedConfig(
 
   for (const name of MANAGED_ENV) delete process.env[name];
   process.env.MCP_MAILMAN_CONFIG_DIR = dir;
+  // No test may find, let alone `npm install -g` into, the machine's real
+  // global mailman installs (mailman update upgrades every one it finds).
+  process.env.MAILMAN_INSTALL_PREFIXES = '';
 
   const keystore = options.keystore ?? 'passphrase';
   if (keystore !== 'os-keychain') process.env.MAILMAN_KEYSTORE = keystore;

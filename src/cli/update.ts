@@ -6,6 +6,20 @@ import { getPackageName, getPackageVersion } from '../version.js';
 import { detectPackageManager, installGlobalCommand } from './pkg-manager.js';
 import { repinTicker } from '../scheduler/ticker-install.js';
 import { versionReport } from '../runtime.js';
+import { findInstalls, installOf, type Install } from './installs.js';
+import path from 'node:path';
+
+/**
+ * Bring another Node's global install up to `version` with that Node's own
+ * npm (and its node first on PATH, so npm runs on the Node it belongs to).
+ */
+async function updateOtherInstall(install: Install, version: string): Promise<void> {
+  if (!install.npm) throw new Error(`no npm next to ${install.prefix}`);
+  const bin = path.join(install.prefix, 'bin');
+  await execFileAsync(install.npm, ['install', '-g', `${PKG}@${version}`], {
+    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` },
+  });
+}
 
 const execFileAsync = promisify(execFile);
 const PKG = getPackageName();
@@ -36,8 +50,38 @@ export async function runUpdate(_args: string[]): Promise<void> {
   detail(`installed   ${current}`);
   detail(`latest      ${latest}`);
 
+  // Other Nodes' global installs (Homebrew vs nvm …): the AI tools may start
+  // one of those, so "this one is current" is not "mailman is up to date".
+  const installs = findInstalls();
+  const self = installOf(process.argv[1], installs);
+  const others = installs.filter((i) => i !== self && i.version !== latest);
+  const updateOthers = async (): Promise<number> => {
+    let failed = 0;
+    for (const other of others) {
+      try {
+        await updateOtherInstall(other, latest);
+        detail(`also        ${other.prefix}: ${other.version} → ${latest}`);
+      } catch (err) {
+        failed++;
+        fail(
+          `${other.prefix} is still ${other.version}: ${err instanceof Error ? err.message : String(err)}\n` +
+            `Update it with: ${other.npm ?? path.join(other.prefix, 'bin', 'npm')} install -g ${PKG}@${latest}`,
+        );
+      }
+    }
+    return failed;
+  };
+
   if (latest === current) {
-    outro(`Already up to date (${current}).`);
+    const failed = await updateOthers();
+    if (failed > 0) process.exitCode = 1;
+    outro(
+      others.length === 0
+        ? `Already up to date (${current}).`
+        : failed === 0
+          ? `This install was already ${current}; updated ${others.length} other install(s). Restart every open Claude session (all accounts).`
+          : `This install is ${current}, but ${failed} other install(s) could not be updated — see above.`,
+    );
     return;
   }
 
@@ -61,6 +105,8 @@ export async function runUpdate(_args: string[]): Promise<void> {
   } catch (err) {
     fail(`The scheduled-send ticker still runs ${current}: ${err instanceof Error ? err.message : String(err)}`);
   }
+
+  if ((await updateOthers()) > 0) process.exitCode = 1;
 
   // Sessions started before this update keep the old code until they restart.
   try {

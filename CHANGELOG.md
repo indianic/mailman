@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`mailman contacts sync` shows progress.** It read the Sent folder for a
+  minute or two with no output, which looked like a hang. It now shows a live
+  "Reading Sent folder… 50 / 500 messages" line, and a connection failure
+  stops with an error and changes nothing.
+- **`mailman update` updates every global install.** A machine with more than
+  one Node (Homebrew and nvm, say) can hold more than one global mailman, and
+  the AI tools may start a different one than the terminal. Update upgraded
+  only its own, and said "Already up to date" while the AI tools stayed behind.
+  It now finds every install and upgrades each with that Node's own npm, and
+  `mailman status` lists them, marks which one the terminal and the AI
+  sessions use, and warns when their versions differ.
+
 ## [1.14.1] - 2026-12-10
 
 ### Fixed

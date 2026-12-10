@@ -22,6 +22,8 @@ export interface RunningServer {
   pid: number;
   version: string;
   startedAt: string;
+  /** The script it was started from (process.argv[1]), so status can say which install the AI tools use. */
+  script?: string;
 }
 
 function serversDir(): string {
@@ -41,7 +43,12 @@ function isAlive(pid: number): boolean {
 /** Record this server; the marker is removed on exit. Never throws. */
 export async function registerServer(): Promise<void> {
   const file = path.join(serversDir(), `${process.pid}.json`);
-  const entry: RunningServer = { pid: process.pid, version: getPackageVersion(), startedAt: new Date().toISOString() };
+  const entry: RunningServer = {
+    pid: process.pid,
+    version: getPackageVersion(),
+    startedAt: new Date().toISOString(),
+    ...(process.argv[1] ? { script: process.argv[1] } : {}),
+  };
   try {
     await fs.mkdir(serversDir(), { recursive: true, mode: 0o700 });
     await fs.writeFile(file, JSON.stringify(entry), { mode: 0o600 });

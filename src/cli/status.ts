@@ -1,7 +1,8 @@
 import { intro, outro } from '@clack/prompts';
 import { collectStatus } from '../status.js';
 import { section, check, detail, fail } from './tree.js';
-import { versionReport } from '../runtime.js';
+import { versionReport, listRunningServers } from '../runtime.js';
+import { findInstalls, installOf, installsWarning } from './installs.js';
 
 /**
  * Thin renderer over collectStatus() — the same data the `get_status` MCP
@@ -20,6 +21,21 @@ export async function runStatus(_args: string[]): Promise<void> {
   detail(`installed   ${versions.version}`);
   for (const r of versions.running) detail(`running     ${r.version} in ${r.count} session(s)`);
   if (versions.warning) fail(versions.warning);
+
+  // Every global install, and which one the running AI-tool sessions came from.
+  const installs = findInstalls();
+  if (installs.length > 1) {
+    const servers = await listRunningServers();
+    const self = installOf(process.argv[1], installs);
+    section('installs');
+    for (const i of installs) {
+      const used = servers.filter((s) => installOf(s.script, installs) === i).length;
+      const notes = [i === self ? 'this terminal' : '', used > 0 ? `${used} AI session(s)` : ''].filter(Boolean).join(', ');
+      detail(`${i.version.padEnd(10)}  ${i.prefix}${notes ? `   (${notes})` : ''}`);
+    }
+    const warning = installsWarning(installs);
+    if (warning) fail(warning);
+  }
 
   section('accounts');
   if (data.accounts.length === 0) {
