@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`mailman help` no longer calls the command groups "not implemented yet".**
+  The group rows (account, contacts, settings, scheduled, session) carried the
+  label though every command under them works. `mailman contacts` on its own
+  now lists its commands, and an unknown one (`mailman contacts sync` on a
+  version without it) says it is unknown, suggests the closest, lists what the
+  installed version has, and points at `mailman update`, instead of claiming
+  the feature is planned.
+
 ## [1.14.0] - 2026-12-10
 
 ### Added

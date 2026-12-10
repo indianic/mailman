@@ -36,8 +36,20 @@ setPassphrasePrompter(async (message) => {
 type CommandHandler = (args: string[]) => Promise<void>;
 
 interface CommandEntry {
-  handler: CommandHandler | null; // null = planned but not implemented yet
+  // null = a group row (`contacts`, whose commands are `contacts list` …),
+  // or, when nothing sits under it, planned but not implemented yet.
+  handler: CommandHandler | null;
   summary: string;
+}
+
+/** The two-word commands under a group row: `contacts` → `contacts list`, `contacts add` … */
+export function subcommandsOf(group: string, names: string[]): string[] {
+  return names.filter((n) => n.startsWith(`${group} `));
+}
+
+/** The help-row suffix: only a handler-less row with nothing under it is really unimplemented. */
+export function helpTag(name: string, hasHandler: boolean, names: string[]): string {
+  return hasHandler || subcommandsOf(name, names).length > 0 ? '' : ' (not implemented yet)';
 }
 
 // Full command surface from docs/CLI.md. Most are `null` (not implemented
@@ -107,7 +119,7 @@ function printHelp(commandName?: string): void {
 
   section('commands   (usage: mailman <command> [...args])');
   for (const [name, entry] of Object.entries(COMMANDS)) {
-    const tag = entry.handler ? '' : ' (not implemented yet)';
+    const tag = helpTag(name, Boolean(entry.handler), Object.keys(COMMANDS));
     detail(`${name.padEnd(22)} ${entry.summary}${tag}`);
   }
   section('flags');
@@ -228,6 +240,25 @@ export async function runCli(args: string[]): Promise<void> {
     const hint = suggestCommand(first);
     intro('mailman');
     fail(`Unknown command: ${first}${hint ? `\nDid you mean \`mailman ${hint}\`?` : ''}`);
+    outro('Run `mailman help` for the full command list.');
+    process.exitCode = 1;
+    return;
+  }
+  if (!entry.handler && subcommandsOf(first, Object.keys(COMMANDS)).length > 0) {
+    // A group (`mailman contacts`): bare, it lists its commands; with an
+    // unknown word after it (`contacts sync` on a version without sync), say
+    // that — "not implemented yet" sent people looking for a missing feature.
+    if (second === undefined || second.startsWith('-')) {
+      printHelp(first);
+      return;
+    }
+    const hint = suggestCommand(twoWord, subcommandsOf(first, Object.keys(COMMANDS)));
+    intro('mailman');
+    fail(
+      `Unknown command: ${twoWord}${hint ? `\nDid you mean \`mailman ${hint}\`?` : ''}\n` +
+        `This version (${getPackageVersion()}) has: ${subcommandsOf(first, Object.keys(COMMANDS)).join(', ')}. ` +
+        'A newer command may need `mailman update`.',
+    );
     outro('Run `mailman help` for the full command list.');
     process.exitCode = 1;
     return;
