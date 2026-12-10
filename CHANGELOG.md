@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-10
+
 ### Fixed
 
 - **`mailman help` no longer calls the command groups "not implemented yet".**
@@ -13,6 +15,8 @@ All notable changes to this project will be documented in this file.
   version without it) says it is unknown, suggests the closest, lists what the
   installed version has, and points at `mailman update`, instead of claiming
   the feature is planned.
+
+1.14.0 was tagged but not published; 1.14.1 replaces it.
 
 ## [1.14.0] - 2026-12-10
 
