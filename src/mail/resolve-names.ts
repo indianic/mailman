@@ -87,7 +87,11 @@ export function matchName(query: string, contacts: Contact[]): Contact[] {
 /**
  * True when this contact may be picked by this name without asking: the user
  * has emailed them, and the name matched on a trusted name or on the address
- * itself (no tool can edit an address). A match only through addressAs or a
+ * itself. An address match is kept as a pick on purpose: no tool can edit an
+ * address, the person was emailed before (a send the user approved, or one to
+ * someone already approved), and a second contact matching any way at all
+ * still makes it a question. Without it, a contact saved with no name could
+ * never be found by name. A match only through addressAs or a
  * model-set name (both writable by tools that text the model reads could
  * trigger) needs the user's confirmation.
  */

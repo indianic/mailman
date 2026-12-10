@@ -107,9 +107,11 @@ function withoutModelMark(c: Contact): Contact {
  * name of a contact that has none, and add people the user has emailed
  * outside mailman as contacts they can be found by. Deliberately narrow:
  *
- * - It never replaces or confirms an existing name. A message in Sent may
- *   have been autoSent with a name the model wrote, so a header is not proof
- *   enough to override, or vouch for, what is already saved.
+ * - It never replaces or confirms an existing name, and a name it fills in is
+ *   unverified (nameFromModel): a header in Sent is not text the user is known
+ *   to have typed — an autoSend could have written it. Such a name offers the
+ *   person for confirmation; a user-approved send or `mailman contacts add`
+ *   confirms it.
  * - A person added from Sent gets useCount 0: being in Sent does not count as
  *   "emailed through mailman", so autoSend still holds the first email to them
  *   and a name lookup offers them for confirmation rather than picking them.
@@ -127,12 +129,18 @@ export async function learnFromSent(
       const i = contacts.findIndex((c) => c.email.toLowerCase() === p.address.toLowerCase());
       if (i >= 0) {
         if (!contacts[i].name && usable) {
-          contacts[i] = { ...contacts[i], name: usable };
+          contacts[i] = { ...contacts[i], name: usable, nameFromModel: true };
           named++;
         }
         continue;
       }
-      contacts.push({ email: p.address, ...(usable ? { name: usable } : {}), source: 'recents', useCount: 0, lastUsedAt: null });
+      contacts.push({
+        email: p.address,
+        ...(usable ? { name: usable, nameFromModel: true } : {}),
+        source: 'recents',
+        useCount: 0,
+        lastUsedAt: null,
+      });
       added++;
     }
     return { ...current, contacts };

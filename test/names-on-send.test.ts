@@ -32,6 +32,8 @@ async function withAccount(autoSend: boolean, fn: () => Promise<void>): Promise<
 test('a send you approved records the name, and the person is then found by it from anywhere', async () => {
   await withAccount(false, async () => {
     const draft = parse(await draftEmailTool.handler({ to: 'Priya Patel <pp@example.com>', subject: 's', body: 'Hi', bodyType: 'text' }));
+    // The name is in the preview the user approves, not only the address.
+    assert.deepEqual(draft.preview.recipientNames, { 'pp@example.com': 'Priya Patel' });
     assert.equal(parse(await confirmSendTool.handler({ draftId: draft.draftId, confirm: true })).sent, true);
 
     const saved = await findContact('pp@example.com');
@@ -99,6 +101,8 @@ test('learnFromSent: fills a missing name, never replaces or vouches for one, ad
 
     const by = new Map((await listContacts()).map((c) => [c.email, c]));
     assert.equal(by.get('nameless@example.com')?.name, 'Anil Mehta');
+    assert.equal(by.get('nameless@example.com')?.nameFromModel, true, 'a Sent-header name is unverified');
+    assert.equal(by.get('new@example.com')?.nameFromModel, true);
     assert.equal(by.get('named@example.com')?.name, 'Real Name');
     assert.equal(by.get('flagged@example.com')?.nameFromModel, true);
     assert.equal(by.get('new@example.com')?.useCount, 0, 'being in Sent is not "emailed through mailman"');

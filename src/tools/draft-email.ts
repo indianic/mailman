@@ -329,6 +329,9 @@ async function handler(rawArgs: Record<string, unknown>) {
         : {}),
       ...(defaultSignatureUsed ? { signature: 'machine default (this account has none of its own)' } : {}),
       ...(resolvedNames.length > 0 ? { resolvedRecipients: resolvedNames } : {}),
+      // Shown so the user approves the names too: an approved send records
+      // them on the contacts as trusted (see contacts.ts upsertRecipient).
+      ...(draft.recipientNames ? { recipientNames: draft.recipientNames } : {}),
       ...(recipientPreferences.length > 0 ? { recipientPreferences } : {}),
       // The real path, not just the name — a symlink called report.pdf must not
       // pass for one in the preview the user approves.

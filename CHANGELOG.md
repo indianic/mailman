@@ -20,7 +20,9 @@ All notable changes to this project will be documented in this file.
   trusted for someone the user has emailed.
 - **`mailman contacts sync`** learns from the Sent folder: fills missing names
   and adds people emailed outside mailman (as not-yet-emailed, so autoSend
-  still asks the first time). It never replaces or vouches for a saved name.
+  still asks the first time). It never replaces or vouches for a saved name,
+  and the names it learns are unverified until an approved send or
+  `mailman contacts add` confirms them.
 
 ## [1.13.0] - 2026-12-10
 
