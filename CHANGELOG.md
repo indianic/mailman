@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.14.3] - 2026-12-10
+
 ### Fixed
 
 - **`mailman update` no longer installs a second copy.** It ran whichever
