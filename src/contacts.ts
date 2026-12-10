@@ -80,16 +80,28 @@ export async function upsertRecipient(email: string, name?: string): Promise<voi
   });
 }
 
-export async function addContact(email: string, name?: string): Promise<void> {
+/**
+ * `by`: who supplied the name. 'model' (the add_contact tool) marks it
+ * nameFromModel, so it can be offered but never picks a recipient by name;
+ * 'user' (the CLI) is the user's own typing and clears that mark.
+ */
+export async function addContact(email: string, name?: string, by: 'model' | 'user' = 'model'): Promise<void> {
+  const mark = (c: Contact): Contact => {
+    if (name === undefined) return c;
+    if (by === 'model') return { ...c, nameFromModel: true };
+    const rest: Contact = { ...c };
+    delete rest.nameFromModel;
+    return rest;
+  };
   await updateJsonFile(getContactsPath(), ContactsFileSchema, DEFAULT_CONTACTS_FILE, (current) => {
     const existing = findByEmail(current.contacts, email);
     if (existing) {
       return {
         ...current,
-        contacts: current.contacts.map((c) => (c === existing ? { ...c, name: name ?? c.name } : c)),
+        contacts: current.contacts.map((c) => (c === existing ? mark({ ...c, name: name ?? c.name }) : c)),
       };
     }
-    const newContact: Contact = { email, name, source: 'manual', useCount: 0, lastUsedAt: null };
+    const newContact: Contact = mark({ email, name, source: 'manual', useCount: 0, lastUsedAt: null });
     return { ...current, contacts: [...current.contacts, newContact] };
   });
 }
@@ -114,6 +126,8 @@ export async function saveContact(
       if (value === null) delete next[key];
       else next[key] = value;
     }
+    // Only ever called for the model (update_contact): a name it sets is unverified.
+    if (changes.name !== undefined) next.nameFromModel = true;
     saved = next as Contact;
     return {
       ...current,

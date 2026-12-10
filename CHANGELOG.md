@@ -32,8 +32,11 @@ All notable changes to this project will be documented in this file.
   looks it up among contacts the user has actually emailed: one match is used,
   several (exact or partial alike) return `AMBIGUOUS_RECIPIENT` with the
   candidates, none returns `RECIPIENT_NOT_FOUND`. A contact that was only added
-  is offered for confirmation, never picked, so a contact planted through
-  `update_contact` cannot take over a name. Never a guessed address.
+  is offered for confirmation, never picked. A name or `addressAs` saved
+  through a tool (`add_contact`, `update_contact`) only offers a candidate to
+  confirm, so planted text cannot redirect mail by renaming a contact; names
+  typed in `mailman contacts add`, and older ones, are trusted. Never a
+  guessed address.
 - **Server instructions.** Every Claude account that connects is told that
   contacts and settings are machine-wide, to look people up rather than guess,
   to save "call him Sir" with `update_contact`, and the house style rules.

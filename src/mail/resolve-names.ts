@@ -40,25 +40,42 @@ function candidate(c: Contact): NameCandidate {
   return { email: c.email, ...(c.name ? { name: c.name } : {}), ...(c.addressAs ? { addressAs: c.addressAs } : {}), useCount: c.useCount };
 }
 
+function labelMatches(label: string | undefined, q: string, qTokens: string[]): boolean {
+  if (!label) return false;
+  if (norm(label) === q) return true;
+  const words = new Set(tokens(label));
+  return qTokens.every((t) => words.has(t));
+}
+
 /**
- * Every contact a name could mean: an exact full name or addressAs, or a name
- * holding every word of the query ("Ramesh" matches "Ramesh Shah"). One set,
- * no precedence: an exact match must not outrank a partial one, or a contact
- * whose name or addressAs was planted through update_contact (a tool the
- * model can call) would silently take over a name that means someone else.
+ * Whether a contact's name is one the model could not have planted: set by the
+ * user (CLI), recorded with a send, or older than the tools that edit it.
+ */
+function trustedName(c: Contact): boolean {
+  return !c.nameFromModel;
+}
+
+/**
+ * Every contact a name could mean: an exact or every-word match ("Ramesh"
+ * matches "Ramesh Shah") on its name or addressAs. One set, no precedence, so
+ * a planted label can only add a candidate, never outrank the real person.
  * Several contacts for one address count once.
  */
 export function matchName(query: string, contacts: Contact[]): Contact[] {
   const q = norm(query);
   const qTokens = tokens(query);
   if (qTokens.length === 0) return [];
-  return dedupe(
-    contacts.filter((c) => {
-      if ((c.name && norm(c.name) === q) || (c.addressAs && norm(c.addressAs) === q)) return true;
-      const words = new Set([...tokens(c.name ?? ''), ...tokens(c.addressAs ?? '')]);
-      return qTokens.every((t) => words.has(t));
-    }),
-  );
+  return dedupe(contacts.filter((c) => labelMatches(c.name, q, qTokens) || labelMatches(c.addressAs, q, qTokens)));
+}
+
+/**
+ * True when this contact may be picked by this name without asking: the user
+ * has emailed them, and the name matched on a trusted name. A match only
+ * through addressAs or a model-set name (both writable by update_contact,
+ * which text the model reads could trigger) needs the user's confirmation.
+ */
+function safeToPick(c: Contact, query: string): boolean {
+  return c.useCount > 0 && trustedName(c) && labelMatches(c.name, norm(query), tokens(query));
 }
 
 function dedupe(list: Contact[]): Contact[] {
@@ -92,27 +109,27 @@ export function resolveRecipientNames(
           out[field].push(entry);
           continue;
         }
-        // Only people the user has actually emailed resolve by name. A contact
-        // that was only added (add_contact / update_contact, useCount 0) is
-        // offered as a candidate for the user to confirm, never picked.
-        const all = matchName(entry, contacts);
-        const matches = all.filter((c) => c.useCount > 0);
+        // Picked by name only when exactly one contact matches at all, the
+        // user has emailed them, and the match is on a name the model could
+        // not have planted. Anything less is a candidate for the user to confirm.
+        const matches = matchName(entry, contacts);
         if (matches.length === 0) {
-          return all.length > 0
-            ? {
-                ok: false,
-                code: 'AMBIGUOUS_RECIPIENT',
-                name: entry,
-                candidates: all.slice(0, 8).map(candidate),
-                message: `"${entry}" matches only contacts the user has never emailed. Ask the user to confirm the address before using it.`,
-              }
-            : {
-                ok: false,
-                code: 'RECIPIENT_NOT_FOUND',
-                name: entry,
-                candidates: [],
-                message: `No contact on this machine is called "${entry}". Ask the user for the email address; do not guess one.`,
-              };
+          return {
+            ok: false,
+            code: 'RECIPIENT_NOT_FOUND',
+            name: entry,
+            candidates: [],
+            message: `No contact on this machine is called "${entry}". Ask the user for the email address; do not guess one.`,
+          };
+        }
+        if (matches.length === 1 && !safeToPick(matches[0], entry)) {
+          return {
+            ok: false,
+            code: 'AMBIGUOUS_RECIPIENT',
+            name: entry,
+            candidates: matches.map(candidate),
+            message: `"${entry}" matches ${matches[0].email}, but only through a name or addressAs saved by a tool, or someone the user has never emailed. Ask the user to confirm the address before using it.`,
+          };
         }
         if (matches.length > 1) {
           return {

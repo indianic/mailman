@@ -32,7 +32,7 @@ export async function runContactsAdd(args: string[]): Promise<void> {
     process.exit(1);
   }
 
-  await addContact(email, name);
+  await addContact(email, name, 'user');
   outro(`Added ${email}${name ? ` (${name})` : ''}.`);
 }
 

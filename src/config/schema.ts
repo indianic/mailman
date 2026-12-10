@@ -255,6 +255,13 @@ export const ContactSchema = z
     useCount: z.number().int().nonnegative(),
     lastUsedAt: z.string().nullable(),
     ...ContactPreferenceFields,
+    /**
+     * True once the model set this contact's name through a tool (add_contact,
+     * update_contact). Such a name, like any addressAs, never picks a
+     * recipient by itself: text the model read could have planted it. Names
+     * the user typed in the CLI, or recorded with a send, leave it unset.
+     */
+    nameFromModel: z.boolean().optional(),
   })
   .passthrough();
 

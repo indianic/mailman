@@ -43,7 +43,10 @@ test('addContact creates a manual contact with zero usage', async () => {
   await withIsolatedConfigDir(async () => {
     await addContact('a@example.com', 'Alice');
     const contacts = await listContacts();
-    assert.deepEqual(contacts, [{ email: 'a@example.com', name: 'Alice', source: 'manual', useCount: 0, lastUsedAt: null }]);
+    // A name the model supplied (the add_contact tool is the default caller) is marked as such.
+    assert.deepEqual(contacts, [
+      { email: 'a@example.com', name: 'Alice', source: 'manual', useCount: 0, lastUsedAt: null, nameFromModel: true },
+    ]);
   });
 });
 
