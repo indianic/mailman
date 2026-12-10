@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-10
+
 ### Added
 
 - **House style, the same from every Claude account.** Each account's AI used
